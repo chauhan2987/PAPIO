@@ -17,10 +17,9 @@ include { gatkJavaOpts; pubDir; rnaStrandedness } from './utils'
 //    annotation      - ANNOTATE_FUSIONS
 //    classification  - CONSOLIDATE_FUSION_REPORT
 //
-//  One STAR run feeds two callers: its coordinate-sorted BAM goes to Arriba and
-//  its Chimeric.out.junction to STAR-Fusion ("kickstart" mode, no second STAR
-//  run; params.rna_shared_star = false gives STAR-Fusion its own STAR run).
-//  FusionCatcher aligns the raw FASTQs itself. The STAR index must use the same
+//  STAR's coordinate-sorted BAM (chimeric reads WithinBAM) feeds Arriba, QC and the
+//  immune steps. STAR-Fusion and FusionInspector run their own STAR on the CTAT library,
+//  and FusionCatcher its own aligners on the raw FASTQs. The STAR index must use the same
 //  genome and chromosome naming as the CTAT library; its GTF may be a newer
 //  GENCODE release, because FUSION_CONSENSUS matches callers on Ensembl gene IDs.
 //  Fusion callers read the raw STAR BAM / FASTQs; no RNA duplicate marking.
@@ -28,16 +27,15 @@ include { gatkJavaOpts; pubDir; rnaStrandedness } from './utils'
 
 
 // ============================================================
-//  STAGE 1 mapping: STAR_ALIGN - STAR alignment (Arriba BAM and STAR-Fusion junctions)
+//  STAGE 1 mapping: STAR_ALIGN - STAR alignment (Arriba BAM, QC, gene counts)
 //
 //  Multi-lane/chunk safe: STAR accepts comma-separated R1/R2 file lists, so
 //  no upstream merge step is needed (unlike the DNA markdup merge). Emits:
 //    - <sid>.Aligned.sortedByCoord.out.bam (+ .bai)  - Arriba, QC, CRAM
-//    - <sid>.Chimeric.out.junction                   - STAR-Fusion kickstart
 //    - <sid>.SJ.out.tab, <sid>.Log.final.out         - QC/MultiQC
 //
-//  Chimeric parameters follow Arriba's published recommendations AND add
-//  `Junctions` + `--chimOutJunctionFormat 1` so the same run feeds STAR-Fusion.
+//  Chimeric parameters follow Arriba's published recommendations (chimeric reads
+//  WithinBAM, multimapping chimeric detection, mate-overlap merging).
 // ============================================================
 
 process STAR_ALIGN {
@@ -48,7 +46,7 @@ process STAR_ALIGN {
 
     // -- 01 mapping -----------------------------------------------------
     publishDir { "${pubDir('mapping', true)}/star" }, mode: 'copy',
-        pattern: '*{Log.final.out,SJ.out.tab,Chimeric.out.junction,ReadsPerGene.out.tab}'
+        pattern: '*{Log.final.out,SJ.out.tab,ReadsPerGene.out.tab}'
 
     input:
     tuple val(meta), path(reads1), path(reads2)
@@ -58,7 +56,6 @@ process STAR_ALIGN {
     tuple val(meta),
           path("${meta.sample_id}.Aligned.sortedByCoord.out.bam"),
           path("${meta.sample_id}.Aligned.sortedByCoord.out.bam.bai"), emit: bam
-    tuple val(meta), path("${meta.sample_id}.Chimeric.out.junction"),  emit: chimeric
     path  "${meta.sample_id}.Log.final.out",                           emit: log
     path  "${meta.sample_id}.SJ.out.tab",                              emit: sj
     // Gene counts (cols 2/3/4 = unstranded / fwd / rev strand) from the GTF STAR loaded.
@@ -85,21 +82,12 @@ process STAR_ALIGN {
                        ? '--quantMode TranscriptomeSAM GeneCounts --quantTranscriptomeSAMoutput BanSingleEnd_ExtendSoftclip'
                        : '--quantMode GeneCounts'
 
-    // -- Chimeric-detection strategy (STAR issue #1288; STAR 2.7.6a release notes; Arriba docs) --
-    //   STAR's multimapping chimeric detection (--chimMultimapNmax > 0) works with
-    //   --chimOutType Junctions, or WithinBAM alone (STAR >= 2.7.6a), but NOT with both together:
-    //   - shared mode  - --chimOutType WithinBAM HardClip Junctions, multimapping OMITTED (old
-    //     detection). One run feeds Arriba (WithinBAM) AND STAR-Fusion kickstart (Junctions).
-    //   - separate mode (params.rna_shared_star=false) - WithinBAM HardClip only, which allows
-    //     Arriba's --chimMultimapNmax (star_chim_multimap_nmax); STAR-Fusion runs its own STAR.
-    def shared       = (params.rna_shared_star != false)
+    // Chimeric reads WithinBAM only (Arriba): STAR's multimapping chimeric detection
+    // (--chimMultimapNmax, STAR >= 2.7.6a) and mate-overlap merging (--peOverlapNbasesMin)
+    // are not accepted together with a Chimeric.out.junction file (STAR issue #1288), so
+    // STAR-Fusion does not reuse this run.
     def chim_seg_min = params.star_chim_segment_min ?: 10
-    def chim_out     = shared ? 'WithinBAM HardClip Junctions' : 'WithinBAM HardClip'
-    // Mate-overlap merging (--peOverlapNbasesMin, Arriba's recommendation) is accepted by STAR
-    // only when chimeric output is WithinBAM alone; with Junctions also written (shared mode)
-    // STAR stops with a PARAMETERS error, so shared mode runs without it.
-    def pe_overlap   = shared ? '' : '--peOverlapNbasesMin 10'
-    def chim_mm      = (!shared && (params.star_chim_multimap_nmax ?: 0) as int > 0)
+    def chim_mm      = ((params.star_chim_multimap_nmax ?: 0) as int > 0)
                        ? "--chimMultimapNmax ${params.star_chim_multimap_nmax}" : ''
     """
     set -euo pipefail
@@ -118,28 +106,16 @@ process STAR_ALIGN {
         --outSAMattrRGline ${rg_line} \\
         --twopassMode ${twopass} \\
         ${quant_mode} \\
-        --outFilterMultimapNmax 50 ${pe_overlap} \\
+        --outFilterMultimapNmax 50 --peOverlapNbasesMin 10 \\
         --alignSplicedMateMapLminOverLmate 0.5 \\
         --alignSJstitchMismatchNmax 5 -1 5 5 \\
         --chimSegmentMin ${chim_seg_min} \\
-        --chimOutType ${chim_out} \\
-        --chimOutJunctionFormat 1 \\
+        --chimOutType WithinBAM HardClip \\
         --chimJunctionOverhangMin 10 --chimScoreDropMax 30 \\
         --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 \\
         --chimSegmentReadGapMax 3 ${chim_mm} \\
         --outFileNamePrefix ${meta.sample_id}. \\
         --outTmpDir "\$tmp_dir"
-
-    # STAR names the junction 'Chimeric.out.junction' unless multimap>0, in which
-    # case it is written next to the prefix; normalise the name defensively.
-    if [ ! -f "${meta.sample_id}.Chimeric.out.junction" ]; then
-        if [ -f "Chimeric.out.junction" ]; then
-            mv Chimeric.out.junction "${meta.sample_id}.Chimeric.out.junction"
-        else
-            # produce an empty (header-only) junction so downstream stays graceful
-            printf '# empty chimeric junction (no chimeric reads)\\n' > "${meta.sample_id}.Chimeric.out.junction"
-        fi
-    fi
 
     samtools index -@ ${task.cpus} ${meta.sample_id}.Aligned.sortedByCoord.out.bam
     """
@@ -298,12 +274,8 @@ process ARRIBA {
 // ============================================================
 //  STAGE 5 variant_calling: STARFUSION - fusion caller - STAR-Fusion
 //
-//  Two modes:
-//    kickstart (default, params.rna_shared_star=true): consume the shared
-//      STAR Chimeric.out.junction - NO second STAR run.
-//    full: run STAR-Fusion's own bundled STAR on the raw FASTQs (fidelity
-//      fallback). Selected when a junction is not supplied (empty channel).
-//  Requires the CTAT genome library (params.ctat_lib).
+//  Runs STAR-Fusion's own STAR on the raw FASTQs against the CTAT genome library
+//  (params.ctat_lib), with the chimeric settings STAR-Fusion requires.
 // ============================================================
 
 process STARFUSION {
@@ -316,22 +288,17 @@ process STARFUSION {
     publishDir { "${pubDir('variant_calling', true)}/starfusion" }, mode: 'copy'
 
     input:
-    tuple val(meta), path(junction), path(reads1), path(reads2)
+    tuple val(meta), path(reads1), path(reads2)
     path  ctat_lib
 
     output:
     tuple val(meta), path("${meta.sample_id}_starfusion.tsv"), emit: fusions
 
     script:
-    // Optional inputs arrive as a real file OR as [] (empty list = falsy),
-    // the same idiom the DNA arm uses for pon_flag/clinvar_flag. junction is a
-    // real file in kickstart mode and [] in full (FASTQ) mode.
-    def has_junction = junction as boolean
-    def r1_list = reads1 ? (reads1 instanceof List ? reads1 : [reads1]).join(',') : ''
+    // reads2 is [] for single-end libraries
+    def r1_list = (reads1 instanceof List ? reads1 : [reads1]).join(',')
     def r2_list = reads2 ? (reads2 instanceof List ? reads2 : [reads2]).join(',') : ''
-    def fq_args = r2_list ? "--left_fq ${r1_list} --right_fq ${r2_list}"
-                : r1_list ? "--left_fq ${r1_list}" : ''
-    def mode_args = has_junction ? "-J ${junction}" : fq_args
+    def fq_args = r2_list ? "--left_fq ${r1_list} --right_fq ${r2_list}" : "--left_fq ${r1_list}"
     """
     set -euo pipefail
 
@@ -341,7 +308,7 @@ process STARFUSION {
 
     STAR-Fusion \\
         --genome_lib_dir ${ctat_lib} \\
-        ${mode_args} \\
+        ${fq_args} \\
         --CPU ${task.cpus} \\
         --output_dir starfusion_out \\
         --tmpdir "\$tmp_dir"

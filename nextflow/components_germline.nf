@@ -40,7 +40,7 @@ process HAPLOTYPECALLER {
     gatk --java-options "${java_opts}" HaplotypeCaller \\
         -R ${ref_fasta} -I ${bam} \\
         --dbsnp ${dbsnp} \\
-        -L ${interval_file}\\
+        -L ${interval_file} \\
         -ERC GVCF \\
         -O ${meta.sample_id}.${interval_name}.g.vcf.gz
     """
@@ -83,13 +83,8 @@ process MERGE_GVCFS {
 // ============================================================
 //  STAGE 5 variant_calling: GENOTYPE_GVCFS - GenotypeGVCFs (single sample)
 //
-//  Converts per-sample GVCF -> genotyped VCF.
-//  Run per-sample for single-sample genotyping.
-//  For joint cohort genotyping, run on a merged GenomicsDB
-//  (not implemented here - add GenomicsDBImport for large cohorts).
-//
-//  This step is REQUIRED before CNN scoring or VQSR.
-//  Raw GVCF output is not valid variant calls.
+//  Per-sample GVCF -> genotyped VCF (germline_filter nv | none). The joint cohort path
+//  (germline_filter vqsr) genotypes a GenomicsDB instead (GENOTYPE_GVCFS_JOINT).
 // ============================================================
 
 process GENOTYPE_GVCFS {
@@ -196,7 +191,7 @@ process NV_SCORE_VARIANTS {
 
     # NVScoreVariants streams through Python and does not write a tabix index;
     # create it so the declared .tbi output exists.
-    gatk --java-options "${java_opts} -Djava.io.tmpdir=\$tmp_dir" IndexFeatureFile \
+    gatk --java-options "${java_opts} -Djava.io.tmpdir=\$tmp_dir" IndexFeatureFile \\
         -I ${meta.sample_id}_nv_annotated.vcf.gz
     """
 }
@@ -382,8 +377,7 @@ process MANTA_GERMLINE {
 //    Step 3: GermlineCNVCaller - cohort-level CNV model
 //    Step 4: PostprocessGermlineCNVCalls - per-sample VCF output
 //
-//  Requires a cohort of -30 normal samples to build a reliable
-//  model. For small cohorts (<30), use ExomeDepth instead.
+//  Requires a cohort of >= gcnv_min_samples normals (default 30) for a reliable model.
 //
 //  This process: Step 1 - CollectReadCounts (per sample)
 // ============================================================
@@ -531,14 +525,13 @@ process GATK_GCNV_CALLER {
         ${inputs} \\
         --contig-ploidy-calls ${ploidy_calls} \\
         -L ${interval_shard} \\
-         ${annot_flag} \\
+        ${annot_flag} \\
         --interval-merging-rule OVERLAPPING_ONLY \\
         --output-prefix shard_${shard_index} \\
         --output gcnv_out_${shard_index}
 
-        mv gcnv_out_${shard_index}/shard_${shard_index}-model gcnv_model_shard_${shard_index}
-        mv gcnv_out_${shard_index}/shard_${shard_index}-calls gcnv_calls_shard_${shard_index}
-
+    mv gcnv_out_${shard_index}/shard_${shard_index}-model gcnv_model_shard_${shard_index}
+    mv gcnv_out_${shard_index}/shard_${shard_index}-calls gcnv_calls_shard_${shard_index}
     """
 }
 
@@ -615,8 +608,7 @@ process GATK_GCNV_POSTPROCESS {
 // ============================================================
 //  JOINT COHORT GENOTYPING + VQSR   (params.germline_filter == 'vqsr')
 //
-//  Completes the GenomicsDB path the single-sample GENOTYPE_GVCFS block
-//  flags as "not implemented here". Standard GATK cohort best practice:
+//  Standard GATK cohort best practice:
 //    per-interval GenomicsDBImport across ALL samples
 //      -> joint GenotypeGVCFs (per interval)
 //      -> gather to one cohort VCF
@@ -629,10 +621,6 @@ process GATK_GCNV_POSTPROCESS {
 //  All truth resources (HapMap/Omni/1000G/Mills/dbSNP) are already the
 //  ones plumbed into GERMLINE_BLOCK for the single-sample filter.
 // ============================================================
-
-//  Consolidate every sample's gVCF into a per-interval GenomicsDB workspace.
-//  The gVCF list is broadcast (value channel); the interval shard drives N tasks.
-
 
 // ============================================================
 //  STAGE 5 variant_calling: GENOMICSDB_IMPORT - cohort - GenomicsDBImport (germline_filter vqsr)
@@ -659,9 +647,6 @@ process GENOMICSDB_IMPORT {
 
     script:
     def java_opts = gatkJavaOpts(task)
-    // GenomicsDBImport is native/off-heap heavy - cap JVM heap low, leave the
-    // rest of the request for native allocation, or LSF kills the job.
-
     def v_args    = gvcfs.collect { g -> "-V ${g}" }.join(' \\\n        ')
 
     """
@@ -673,16 +658,13 @@ process GENOMICSDB_IMPORT {
 
     gatk --java-options "${java_opts}" GenomicsDBImport \\
         ${v_args} \\
-        -L ${interval_file}\\
+        -L ${interval_file} \\
         --genomicsdb-workspace-path gendb_${interval_name} \\
         --batch-size 50 \\
         --merge-input-intervals \\
         --tmp-dir "\$tmp_dir"
     """
 }
-
-
-// Standard Broad prep; collapses ref blocks, drops low-qual, caps allele bloat
 
 
 // ============================================================
@@ -728,9 +710,6 @@ process REBLOCK_GVCF {
     """
 }
 
-//  Joint-genotype the cohort GenomicsDB for one interval shard.
-
-
 // ============================================================
 //  STAGE 5 variant_calling: GENOTYPE_GVCFS_JOINT - cohort - GenotypeGVCFs (joint_genotyper classic)
 // ============================================================
@@ -772,6 +751,7 @@ process GENOTYPE_GVCFS_JOINT {
         --genomicsdb-max-alternate-alleles 4 \\
         --dbsnp ${dbsnp} \\
         -L ${interval_file} \\
+        --variant-output-filtering STARTS_IN \\
         --tmp-dir "\$tmp_dir" \\
         -O joint.${interval_name}.vcf.gz
     """
@@ -781,14 +761,12 @@ process GENOTYPE_GVCFS_JOINT {
 // ============================================================
 //  STAGE 5 variant_calling: GNARLY_GENOTYPER - cohort - GnarlyGenotyper (joint_genotyper gnarly)
 //
-//  PATH A - GnarlyGenotyper (scalable joint genotyping)
-//
 //  Drop-in replacement for GENOTYPE_GVCFS_JOINT in the large-cohort path.
 //  Consumes a GenomicsDB built from REBLOCKED gVCFs. Runs per interval
 //  shard (scatter), identical scatter contract to GENOTYPE_GVCFS_JOINT so
 //  the downstream merge/VQSR wiring is unchanged.
 //
-//  --only-output-calls-starting-in-intervals avoids duplicate emission at
+//  --variant-output-filtering STARTS_IN avoids duplicate emission at
 //  shard boundaries (records whose start is outside the shard interval are
 //  suppressed), which matters when gathering shards.
 // ============================================================
@@ -828,39 +806,11 @@ process GNARLY_GENOTYPER {
         -V gendb://${gendb} \\
         --dbsnp ${dbsnp} \\
         -L ${interval_file} \\
-        --only-output-calls-starting-in-intervals \\
+        --variant-output-filtering STARTS_IN \\
         --tmp-dir "\$tmp_dir" \\
         -O gnarly.${interval_name}.vcf.gz
     """
 }
-
-
-// ============================================================
-//  PATH B - GLnexus (DeepVariant cohort joint genotyping)  [STUB]
-//
-//  NOT WIRED INTO THE WORKFLOW YET. Documented scaffold only.
-//
-//  Rationale: the DeepVariant caller branch in GERMLINE_BLOCK currently
-//  performs SINGLE-SAMPLE calling only - it emits per-sample VCFs and its
-//  gVCFs are not merged. GLnexus is the scalable joint genotyper designed
-//  for DeepVariant gVCFs (validated at 50k-240k exomes). Wiring this in
-//  would give the DeepVariant path a true multi-sample cohort callset.
-//
-//  Before enabling:
-//    - Provide a GLnexus container (params.container_glnexus) - this is a
-//      NEW tool, not in the GATK image. Verify it can be obtained/run in
-//      the target environment (egress-restricted clusters may block it).
-//    - GLnexus is single-machine multithreaded (not scatter-gather); size
-//      one large node (high mem + CPU) rather than many small shards.
-//    - Use the tuned preset: --config DeepVariantWES (or DeepVariantWGS).
-//    - Output is BCF; convert to VCF.gz with bcftools if downstream needs it.
-//
-//  This stub is intentionally minimal and untested. Do not enable without
-//  validating GLnexus on the target cluster first.
-// ============================================================
-
-
-//  Gather the per-interval joint VCFs into a single cohort callset.
 
 
 // ============================================================
@@ -894,13 +844,11 @@ process MERGE_COHORT_VCF {
 }
 
 
-//  Build a VQSR model for one variant class (mode is 'SNP' or 'INDEL').
-//  Resources/annotations are selected by mode; DP is dropped for exomes
-//  (uneven target coverage), MQ is used for SNPs only.
-
-
 // ============================================================
 //  STAGE 5 variant_calling: VARIANT_RECALIBRATOR - cohort - VariantRecalibrator (SNP, INDEL)
+//
+//  Resources/annotations by mode; DP is dropped for exomes (uneven target coverage),
+//  MQ is used for SNPs only.
 // ============================================================
 
 process VARIANT_RECALIBRATOR {
@@ -974,11 +922,8 @@ process VARIANT_RECALIBRATOR {
 }
 
 
-//  Apply a VQSR model. Run SNP first, then INDEL on the SNP-filtered VCF.
-
-
 // ============================================================
-//  STAGE 5 variant_calling: APPLY_VQSR - cohort - ApplyVQSR (SNP, INDEL)
+//  STAGE 5 variant_calling: APPLY_VQSR - cohort - ApplyVQSR (SNP first, then INDEL on its output)
 // ============================================================
 
 process APPLY_VQSR {
@@ -1016,13 +961,10 @@ process APPLY_VQSR {
 }
 
 
-//  Split the VQSR-filtered cohort callset back to per-sample VCFs so the
-//  downstream annotation/report flow keeps its (meta, vcf, tbi) contract.
-//  Genotypes and VQSR FILTER flags are preserved; hom-ref-only sites dropped.
-
-
 // ============================================================
 //  STAGE 5 variant_calling: SPLIT_COHORT_VCF - cohort VCF split into one VCF per sample
+//
+//  Genotypes and VQSR FILTER flags are kept; sites where the sample is hom-ref are dropped.
 // ============================================================
 
 process SPLIT_COHORT_VCF {
@@ -1056,41 +998,6 @@ process SPLIT_COHORT_VCF {
         -O ${meta.sample_id}_filtered.vcf.gz
     """
 }
-
-// ============================================================
-//  PHASE 2: ROH - bcftools roh  (runs of homozygosity)
-//
-//  Detects long homozygous stretches from the genotyped SNV VCF.
-//  Standard for recessive-disease and consanguinity assessment.
-//  Uses bcftools (already in the annotation image) - no new container.
-//
-//  --AF-file (population allele frequencies) sharply improves ROH
-//  accuracy. It is OPTIONAL here: when params.roh_af_file is unset the
-//  empty-channel default ([]) is passed and we fall back to --estimate-AF,
-//  which derives AFs from the callset itself (fine for cohorts, weaker
-//  for single samples). We emit the region-level (RG) records only.
-// ============================================================
-//     // Prefer a provided population-AF file; otherwise self-estimate from the VCF.
-//     def af_flag = af_file ? "--AF-file ${af_file}"
-
-//     """
-//     set -euo pipefail
-
-//     bcftools roh \\
-//         ${af_flag} \\
-//         --output-type rz \\
-//         --output ${meta.sample_id}_roh.txt.gz \\
-//         ${vcf}
-
-//     # Keep only the region-level (RG) records + header for the report.
-//     # -G was not used, so bcftools emits both ST and RG lines; RG is the
-//     # per-segment summary we want. Decompress to a plain TSV.
-//     zcat ${meta.sample_id}_roh.txt.gz \\
-//         | awk 'NR==1 || /^# *RG/ || /^RG\\t/' \\
-//         > ${meta.sample_id}_roh.txt
-//     """
-// }
-
 
 // ============================================================
 //  STAGE 5 variant_calling: BCFTOOLS_ROH - runs of homozygosity - bcftools roh (WGS)
@@ -1191,8 +1098,6 @@ process OPTITYPE {
 
 // ============================================================
 //  STAGE 7 classification: CONSOLIDATE_GERMLINE_REPORT - consolidated germline report per sample
-//
-//  PHASE 1: CONSOLIDATED GERMLINE REPORT
 //
 //  One sectioned TSV per sample, mirroring CONSOLIDATE_PATIENT_REPORT
 //  (somatic) but for the germline variant classes:

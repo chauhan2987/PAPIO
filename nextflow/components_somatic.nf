@@ -205,20 +205,20 @@ process MUSE_CALL {
 
     script:
     """
-        set -euo pipefail
-        tmp_dir=\$(mktemp -d "\${TMPDIR:-/tmp}/${meta.sample_id}_muse_tmp.XXXXXX")
-        mkdir -p "\$tmp_dir"
-        trap 'rm -rf "\$tmp_dir"' EXIT
-        # MuSE call fits a Markov substitution model per tumor/normal pair and
-        # writes raw candidate SNV calls with their computed tier scores to a
-        # flat intermediate file; MUSE_SUMP applies the population-level cutoff
-        # against dbSNP in a separate, much lighter step.
-        MuSE call \\
-            -f ${ref_fasta} \\
-            -O ${meta.sample_id} \\
-            -n ${task.cpus} \\
-            ${tumor_bam} ${normal_bam}
-        """
+    set -euo pipefail
+    tmp_dir=\$(mktemp -d "\${TMPDIR:-/tmp}/${meta.sample_id}_muse_tmp.XXXXXX")
+    mkdir -p "\$tmp_dir"
+    trap 'rm -rf "\$tmp_dir"' EXIT
+    # MuSE call fits a Markov substitution model per tumor/normal pair and
+    # writes raw candidate SNV calls with their computed tier scores to a
+    # flat intermediate file; MUSE_SUMP applies the population-level cutoff
+    # against dbSNP in a separate, much lighter step.
+    MuSE call \\
+        -f ${ref_fasta} \\
+        -O ${meta.sample_id} \\
+        -n ${task.cpus} \\
+        ${tumor_bam} ${normal_bam}
+    """
 }
 
 
@@ -236,8 +236,8 @@ process MUSE_SUMP {
 
     input:
     tuple val(meta), path(muse_call_txt)
-        path  dbsnp_vcf
-        path  dbsnp_vcf_tbi
+    path  dbsnp_vcf
+    path  dbsnp_vcf_tbi
 
     output:
     tuple val(meta),
@@ -611,7 +611,7 @@ process ENSEMBLE_CONSENSUS {
 //  Soft-filters Mutect2/ensemble somatic SNV+indel calls on tumor VAF,
 //  alt-read support, total depth, and presence in the matched normal
 //  (tumor-in-normal). Tumor/normal sample columns are resolved BY NAME
-//  (_T/_N suffix), never by assumed position, since Mutect2 may emit the
+//  (sample_id / normal_id), never by assumed position, since Mutect2 may emit the
 //  two samples in either column order. Thresholds are params (clinical
 //  defaults). Mode 'tag' (default) keeps all variants and labels failures;
 //  mode 'remove' drops them.

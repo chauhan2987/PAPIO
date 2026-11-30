@@ -31,8 +31,8 @@ fi
 
 if [ -n "$purity" ]; then
     echo "CNVKIT_CALL: purity $purity from Sequenza (ploidy $ploidy; -m clonal)" >&2
-    cnvkit.py call "$CNS" -m clonal --purity "$purity" "${sex_flag[@]}" -o "${SAMPLE}-call.cns"
+    cnvkit.py call "$CNS" -m clonal --purity "$purity" ${sex_flag[@]+"${sex_flag[@]}"} -o "${SAMPLE}-call.cns"
 else
     echo "CNVKIT_CALL: CNVkit default threshold calling (no purity applied)" >&2
-    cnvkit.py call "$CNS" "${sex_flag[@]}" -o "${SAMPLE}-call.cns"
+    cnvkit.py call "$CNS" ${sex_flag[@]+"${sex_flag[@]}"} -o "${SAMPLE}-call.cns"
 fi

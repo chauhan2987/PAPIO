@@ -73,5 +73,5 @@ gatk --java-options "$JAVA_OPTS" CollectRnaSeqMetrics \
     -O "${SAMPLE}.rna_metrics" \
     --REF_FLAT "$REFFLAT" \
     --STRAND_SPECIFICITY "$STRAND" \
-    "${rrna_flag[@]}" \
+    ${rrna_flag[@]+"${rrna_flag[@]}"} \
     --VALIDATION_STRINGENCY SILENT --TMP_DIR "$tmp_dir"

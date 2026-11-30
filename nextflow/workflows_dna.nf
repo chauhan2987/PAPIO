@@ -2,7 +2,7 @@
 nextflow.enable.dsl = 2
 
 // ============================================================
-//  workflows.nf  -  High-level Workflow Orchestration
+//  workflows_dna.nf  -  DNA workflow orchestration (WES / WGS; germline and somatic)
 // ============================================================
 
 
@@ -185,8 +185,7 @@ workflow RUN_BQSR {
 
     APPLY_BQSR(
         ch_bqsr_input,
-        ch_ref_fasta, ch_ref_fai, ch_ref_dict,
-        ch_interval_bed
+        ch_ref_fasta, ch_ref_fai, ch_ref_dict
     )
 
     emit:
@@ -289,7 +288,6 @@ workflow GERMLINE_BLOCK {
     ch_dbsnp
     ch_dbsnp_tbi
     ch_interval_bed
-    //ch_interval_list
     ch_call_regions_gz       // value: bgzipped+tabixed BED tuple, or []
     ch_call_regions_tbi
     ch_hapmap
@@ -488,7 +486,7 @@ workflow GERMLINE_BLOCK {
     }
 
 
-    // -- ROH - runs of homozygosity (Phase 2) ------------------
+    // -- ROH - runs of homozygosity ----------------------------
     //   Runs on the final per-sample SNV/indel callset.
     //   Reliable only on dense (WGS) callsets WITH a population-AF file.
     //   WES marker density is too sparse for the HMM, and self-estimated AF
@@ -676,7 +674,7 @@ workflow SOMATIC_BLOCK {
             tuple(t_meta + [normal_id: n_id], t_bam, t_bai, n_bam, n_bai)
         }
 
-    // Side channel (does not feed any process): the join above drops a tumour whose
+    // Side channel (does not feed any process): the combine above drops a tumour whose
     // patient has no DN sample WITHOUT any message. Make that visible.
     ch_tumor.map { meta, _b, _i -> tuple(meta.patient_id, 'DT') }
         .mix(ch_normal.map { meta, _b, _i -> tuple(meta.patient_id, 'DN') })
@@ -1091,7 +1089,7 @@ workflow SOMATIC_REPORT_BLOCK {
 
 
 // ============================================================
-//  SUB-WORKFLOW: GERMLINE_REPORT_BLOCK   (Phase 1)
+//  SUB-WORKFLOW: GERMLINE_REPORT_BLOCK
 //  Annotate germline SV (Manta) + CNV (gCNV) with AnnotSV, then
 //  consolidate SNV/indel + SV + CNV + ROH into one per-sample report.
 //
@@ -1167,10 +1165,8 @@ workflow DNA_WORKFLOW {
     samplesheet
 
     main:
-    // Stage ordering comes from the shared map in utils_v3 (same one main's
-    // validation uses) - no local duplicate that could silently desync.
+    // Stage ordering comes from the shared map in utils.nf (the one main.nf's validation uses).
     int start_rank = stageRankMap()[params.start_at]
-    // int stop_rank  = stageRankMap()[params.stop_at]
 
     // -- Reference channels (value - broadcast to all tasks) ---
     ch_ref_fasta = toFileChannel(params.ref_fasta)
@@ -1207,7 +1203,6 @@ workflow DNA_WORKFLOW {
     ch_known_indels_tbi = params.known_indels ? toFileChannel("${params.known_indels}.tbi") : channel.value([])
 
     ch_interval_bed  = toOptionalFileChannel(params.interval_bed)
-    //ch_interval_list = toOptionalFileChannel(params.interval_list)
     ch_bait_interval_list   = toOptionalFileChannel(params.bait_interval_list)
     ch_target_interval_list = toOptionalFileChannel(params.target_interval_list)
 
@@ -1237,7 +1232,7 @@ workflow DNA_WORKFLOW {
     ch_gcnv_annotated_intervals = toOptionalFileChannel(params.gcnv_annotated_intervals)
 
     ch_germ_scatter = params.germline_scatter_intervals
-                ? channel.fromPath("${params.germline_scatter_intervals}/*.interval_list", checkIfExists: true)
+                ? channel.fromPath("${params.germline_scatter_intervals}/*.{interval_list,bed}", checkIfExists: true)
                     .flatten().map { f -> tuple(f.baseName, f) }
                 : ch_scatter_intervals
 
@@ -1262,7 +1257,7 @@ workflow DNA_WORKFLOW {
     ch_gnomad_faf      = toOptionalFileChannel(params.gnomad_faf_vcf)
     ch_gnomad_faf_tbi  = params.gnomad_faf_vcf ? toFileChannel("${params.gnomad_faf_vcf}.tbi") : channel.value([])
 
-    // -- Germline Phase 1/2: ROH AF-file (optional) + AnnotSV DB dir --
+    // -- Germline: ROH AF file (optional) + AnnotSV DB dir --
     ch_roh_af_file     = toOptionalFileChannel(params.roh_af_file)
     ch_roh_af_file_tbi = params.roh_af_file ? toFileChannel("${params.roh_af_file}.tbi") : channel.value([])
     ch_annotsv_dir     = params.annotsv_dir
@@ -1546,7 +1541,6 @@ workflow DNA_WORKFLOW {
                 ch_ref_fasta, ch_ref_fai, ch_ref_dict,
                 ch_dbsnp, ch_dbsnp_tbi,
                 ch_interval_bed,
-                //ch_interval_list,
                 ch_call_regions_gz, ch_call_regions_tbi,
                 ch_hapmap, ch_hapmap_tbi,
                 ch_omni, ch_omni_tbi,
@@ -1576,7 +1570,6 @@ workflow DNA_WORKFLOW {
                 ch_sequenza_gc_wiggle,
                 ch_gene_bed,
                 ch_dbsnp, ch_dbsnp_tbi
-
             )
             ch_active_vcf = SOMATIC_BLOCK.out.snv_vcf
 
@@ -1672,7 +1665,7 @@ workflow DNA_WORKFLOW {
             log.info "Somatic consolidated report skipped (params.classify_variants = false)."
         }
 
-        // -- Germline consolidated report (Phase 1) ----------------
+        // -- Germline consolidated report ---------------------------
         //   Needs SV/CNV/ROH produced this run, so it is gated on !cold_start
         //   exactly like the somatic report. SNV source is the VEP-annotated
         //   VCF (for ClinVar/CLIN_SIG in the report's SNV section).

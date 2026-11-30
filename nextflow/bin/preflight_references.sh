@@ -42,14 +42,29 @@ check_vcf() {
     fi
 }
 
-## Function to check one BED: the first region's contig
+## Function to check one BED: contigs in the reference, regions within the contigs, and
+## reference (.dict) order. GATK steps through -L intervals in reference order: an
+## alphabetically sorted BED (chr1, chr10, chr2 ...) silently loses chr2-chr9 in an
+## interval intersection (GetPileupSummaries), so it stops the run here.
 check_bed() {
-    local b=$1 name cat first
+    local b=$1 name cat res
     name=$(basename "$b")
     case "$name" in *.gz) cat="zcat" ;; *) cat="cat" ;; esac
-    first=$(set +o pipefail; $cat "$b" | grep -v -E '^(#|track|browser)' | head -1 | cut -f1)
-    if [ -z "$first" ]; then note "FAIL  $name: empty"; fail=1
-    elif ! in_dict "$first"; then note "FAIL  $name: contig '$first' not in the reference .dict"; fail=1
+    res=$($cat "$b" | awk -F'\t' 'NR == FNR { rank[$1] = FNR; len[$1] = $2; next }
+        /^(#|track|browser)/ || NF < 3 { next }
+        { n++
+          if (!($1 in rank)) { if (!bad) bad = $1; next }
+          if ($3 > len[$1]) oob++
+          r = rank[$1]
+          if (r < pr || (r == pr && $2 < ps)) { if (!uo) uo = $1 ":" $2 }
+          pr = r; ps = $2 }
+        END { printf "%d|%s|%d|%s\n", n, bad, oob, uo }' dict.tsv -)
+    IFS='|' read -r n bad oob uo <<< "$res"
+    if [ "${n:-0}" -eq 0 ]; then note "FAIL  $name: empty"; fail=1
+    elif [ -n "$bad" ]; then note "FAIL  $name: contig '$bad' not in the reference .dict"; fail=1
+    elif [ "$oob" -gt 0 ]; then note "FAIL  $name: $oob regions end past the contig end (other genome build)"; fail=1
+    elif [ -n "$uo" ]; then
+        note "FAIL  $name: not in reference order at $uo (e.g. sorted alphabetically: chr1, chr10, chr2 ...); re-sort: bed_ref_order.sh <bed> <ref.fa.fai> <out.bed>"; fail=1
     else note "OK    $name"; fi
 }
 

@@ -8,12 +8,10 @@ nextflow.enable.dsl = 2
 
 
 // ============================================================
-//  SHARED CONSTANTS  -  THE single source of truth
+//  SHARED CONSTANTS  -  single source of truth
 //
-//  Previously stageRankMap()'s contents were declared TWICE:
-//  stageRank() in main.nf AND a local STAGE_RANK map inside
-//  DNA_WORKFLOW. Declared once here; both import it. Insert a stage in
-//  one place and validation + execution stay in lockstep.
+//  main.nf (validation) and the DNA / RNA workflows (execution) import the
+//  stage order from here, so they cannot disagree.
 // ============================================================
 def stageRankMap() {
     [ 'mapping': 1, 'markdup': 2, 'metrics': 3,
@@ -47,11 +45,8 @@ def stageRuns(String s) {
 }
 
 // ============================================================
-//  JVM / SCRATCH HELPERS  -  per-process boilerplate, declared once
-//
-//  Identical content to the formulas/blocks previously inlined in every
-//  GATK/Picard/fgbio process body. A JVM-flag or scratch-policy change
-//  is now a one-line edit here instead of a ~20-site sweep.
+//  JVM HELPERS  -  heap size and GATK java options, declared once for every
+//  GATK/Picard process.
 // ============================================================
 
 // Reserve 2 GB for non-heap (Java metaspace + native). On small allocations (< 8 GB) keep
@@ -62,7 +57,7 @@ def jvmHeapGb(task) {
     Math.max((gb - 2) as int, Math.max(1, (gb * 0.75d) as int))
 }
 
-// Standard GATK java-options string (unchanged content).
+// Standard GATK java-options string.
 def gatkJavaOpts(task) {
     "-Xmx${jvmHeapGb(task)}g -XX:+UseParallelGC"
 }
@@ -147,7 +142,7 @@ def sampleLabel(Map row) {
 //                                   sex, batch, assay
 //
 //  Grouping note: downstream grouping keys on the SCALAR
-//  meta.sample_id string (in workflows.nf), NOT on the map.
+//  meta.sample_id string (workflows_dna.nf), NOT on the map.
 //  So adding fields to meta later cannot break scatter-gather.
 // ============================================================
 workflow GENERATE_META_INFO {
@@ -162,7 +157,7 @@ workflow GENERATE_META_INFO {
         'flowcell', 'run_num', 'lane_num', 'chunk',
         'read1', 'read2'
     ]
-    // DT/FFPE = tumour ; DN/BL/FF = normal
+    // DT = tumour DNA, DN = normal DNA
     def VALID_SAMPLE_TYPES = ['DT', 'DN']
 
     ch_meta = channel.fromPath(samplesheet, checkIfExists: true)
@@ -180,9 +175,7 @@ workflow GENERATE_META_INFO {
                       "Must be one of: ${VALID_SAMPLE_TYPES.join(', ')}"
             }
 
-            def suffix = (row.sample_type == 'DT')  ? 'T' :
-                        (row.sample_type == 'DN')  ? 'N' :
-                        (row.sample_type == 'RN')  ? 'R' : 'X'
+            def suffix = (row.sample_type == 'DT') ? 'T' : 'N'
             def label     = sampleLabel(row)
             def sample_id = label ? "${row.patient_id}_${label}" : "${row.patient_id}_${suffix}"
             def uid       = "${sample_id}_L${row.lane_num}_C${row.chunk}"

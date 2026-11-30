@@ -94,7 +94,7 @@ process WRITE_MANIFEST {
 // ============================================================
 //  SHARED: MULTIQC - MultiQC report (called by several stages)
 //
-//   Multisatge: MultiQC Aggregation
+//   Called by several stages (MultiQC aggregation).
 // ============================================================
 
 process MULTIQC {
@@ -122,7 +122,7 @@ process MULTIQC {
 // ============================================================
 //  SHARED: CRAM_CONVERT - BAM to CRAM archive (markdup, bqsr and RNA mapping)
 //
-//  Multisatge CRAM CORVERT: CRAM CONVERSION
+//   Called by several stages (CRAM archive).
 // ============================================================
 
 process CRAM_CONVERT {
@@ -170,7 +170,6 @@ process PREPROCESS_AND_ALIGN_DNA {
 
     // scratch = true set globally in nextflow.config
     maxRetries    2
-    // memory        { task.attempt == 1 ? '80 GB' : task.attempt == 2 ? '85 GB' : '95 GB' }
 
     input:
     tuple val(meta), path(reads)
@@ -494,14 +493,12 @@ process MERGE_AND_MARKDUP_UMI {
 
     script:
     def parallel_gc_threads = Math.max((task.cpus / 2).toInteger(), 2)
-    // Reserve 15% (min 10G) as OS/JVM-overhead cushion so LSF doesn't evict.
     // Non-heap reserve: 15% (at least 10 GB on large nodes, but never more than a quarter of
     // the task, so a small allocation still leaves a positive heap).
     def task_gb       = task.memory.toGiga()
     def system_buffer = Math.max(task_gb * 0.15d, Math.min(10.0d, task_gb * 0.25d))
     def mem_gb        = Math.max((task_gb - system_buffer) as int, 1)
-    // def java_opts     = "-Xmx${mem_gb}g -XX:ParallelGCThreads=${parallel_gc_threads} -Dsamjdk.use_async_io_write_samtools=true -Dsamjdk.use_async_io_read_samtools=true"
-    def java_opts = "-Xmx${mem_gb}g -XX:ParallelGCThreads=${parallel_gc_threads}"
+    def java_opts     = "-Xmx${mem_gb}g -XX:ParallelGCThreads=${parallel_gc_threads}"
     def bam_list      = chunk_bams instanceof List ? chunk_bams : [chunk_bams]
     def input_list    = bam_list.collect { b -> "-I ${b}" }.join(' ')
     """
@@ -1077,7 +1074,6 @@ process APPLY_BQSR {
     path  ref_fasta
     path  ref_fai
     path  ref_dict
-    path  interval_bed
 
     output:
     // GATK ApplyBQSR produces .bai not .bam.bai
@@ -1192,8 +1188,6 @@ process CALCULATE_CONTAMINATION {
     """
 }
 
-// Use this later for compliant with tumor only cases
-
 
 // ============================================================
 //  STAGE 5 variant_calling: LEARN_READ_ORIENTATION_MODEL - LearnReadOrientationModel
@@ -1263,10 +1257,7 @@ process MUTATIONAL_SIGNATURES {
 // ============================================================
 //  STAGE 5 variant_calling: CNVKIT - copy number - CNVkit
 //
-//  FIX vs v5.0: matched normal BAM now passed and used
-//  explicitly. Previously channel.value([]) was passed,
-//  causing CNVkit to fall back to PON-only mode which
-//  produces less accurate log2 ratios.
+//  Tumour vs the matched normal (or the CNVkit panel of normals when cnvkit_pon is set).
 // ============================================================
 
 process CNVKIT {
@@ -1538,8 +1529,8 @@ process ANNOTATE_VCF {
 // ============================================================
 //  STAGE 6 annotation: COMPUTE_TMB - tumor mutational burden
 //
-//  Counts PASS nonsynonymous-coding somatic variants (worst consequence
-//  per variant, via bcftools +split-vep) and divides by the non-overlapping
+//  Counts PASS nonsynonymous-coding somatic variants (VEP PICK consequence; worst
+//  consequence when the VCF has no PICK flag, via bcftools +split-vep) and divides by the non-overlapping
 //  covered megabases of the capture territory. Matched-normal calling has
 //  already removed germline (the gold-standard TMB method). Cutoff default
 //  10 mut/Mb (FDA/KEYNOTE-158). Splice inclusion optional.
@@ -1582,8 +1573,6 @@ process COMPUTE_TMB {
 
 // ============================================================
 //  STAGE 7 classification: ANNOTATE_SV - SV and CNV annotation - AnnotSV
-//
-//  PHASE 1: SV/CNV ANNOTATION - AnnotSV
 //
 //  Annotates a germline SV/CNV VCF (Manta diploidSV or gCNV segments)
 //  with gene overlap, ACMG/ClinGen dosage, and known-pathogenic overlap.
@@ -1714,7 +1703,7 @@ process VCF2MAF {
     output:
     tuple val(meta), path("${meta.sample_id}.maf"), emit: maf
 
-   script:
+    script:
     def is_germline = (params.analysis == 'germline' || meta.type == 'DN')
     def tumor_id  = "${meta.sample_id}"
     def normal_id = is_germline ? "${meta.sample_id}" : meta.normal_id

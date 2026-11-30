@@ -84,7 +84,7 @@ if [ -s snv.vcf.gz ]; then
               if (s ~ /multiple_submitters/) return 2; return 1 }
           tolower($9) ~ tolower(term) && tolower($9) !~ /conflicting/ &&
           (hasrev == "." || stars($11) >= minst + 0) { print $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 }' \
-      | sort -u >> $REPORT \
+      | sort -u | sort -t$'\t' -k1,1V -k2,2n -s >> $REPORT \
       || echo "(SNV query failed)" >> $REPORT
   else
     echo "(VEP VCF has no ClinVar_CLNSIG / CLIN_SIG field; run ANNOTATE_VCF with ClinVar)" >> $REPORT
@@ -128,7 +128,7 @@ elif [ -s snv.vcf.gz ]; then
               else if (ex[1] + 0 == ex[2] - 1 && $13 == "NMD_escaping_variant" && cp[1] ~ /^[0-9]+$/ && cp[1] + 0 > 101) esc = "yes"
               else esc = "no"
               print $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, esc }' \
-      | sort -u >> $REPORT \
+      | sort -u | sort -t$'\t' -k1,1V -k2,2n -s >> $REPORT \
       || echo "(LoF query failed)" >> $REPORT
 else echo "(no annotated SNV/indel VCF)" >> $REPORT; fi
 

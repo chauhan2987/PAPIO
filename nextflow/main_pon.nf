@@ -94,15 +94,15 @@ workflow PON_WORKFLOW {
 
     // -- PON STEP 2: gather chunks -> one VCF per normal ---------------------
     ch_per_normal_chunks = PON_MUTECT2.out.vcf_chunk
-        .map { meta, iname, vcf, tbi -> tuple(meta.sample_id, meta, vcf, tbi) }
+        .map { meta, _iname, vcf, tbi -> tuple(meta.sample_id, meta, vcf, tbi) }
         .groupTuple()
-        .map { sid, metas, vcfs, tbis -> tuple(metas[0], vcfs.sort { v -> v.name }, tbis.sort { t -> t.name }) }
+        .map { _sid, metas, vcfs, tbis -> tuple(metas[0], vcfs.sort { v -> v.name }, tbis.sort { t -> t.name }) }
 
     PON_MERGE_NORMAL(ch_per_normal_chunks)
 
     // -- PON STEP 3: GenomicsDBImport (all normals, scattered by interval) --
-    ch_all_normal_vcfs = PON_MERGE_NORMAL.out.vcf.map { meta, vcf, tbi -> vcf }.collect(sort: true)
-    ch_all_normal_tbis = PON_MERGE_NORMAL.out.vcf.map { meta, vcf, tbi -> tbi }.collect(sort: true)
+    ch_all_normal_vcfs = PON_MERGE_NORMAL.out.vcf.map { _meta, vcf, _tbi -> vcf }.collect(sort: true)
+    ch_all_normal_tbis = PON_MERGE_NORMAL.out.vcf.map { _meta, _vcf, tbi -> tbi }.collect(sort: true)
 
     PON_GENOMICSDB_IMPORT(ch_intervals, ch_all_normal_vcfs, ch_all_normal_tbis,
                            ch_ref_fasta, ch_ref_fai, ch_ref_dict)
@@ -111,8 +111,8 @@ workflow PON_WORKFLOW {
     PON_CREATE_SHARD(PON_GENOMICSDB_IMPORT.out.db, ch_ref_fasta, ch_ref_fai, ch_ref_dict, ch_germline_resource, ch_germline_resource_tbi)
 
     // -- PON STEP 5: merge shard PONs -> final panel_of_normals.vcf.gz ------
-    ch_pon_vcfs = PON_CREATE_SHARD.out.vcf_chunk.map { iname, vcf, tbi -> vcf }.collect(sort: true)
-    ch_pon_tbis = PON_CREATE_SHARD.out.vcf_chunk.map { iname, vcf, tbi -> tbi }.collect(sort: true)
+    ch_pon_vcfs = PON_CREATE_SHARD.out.vcf_chunk.map { _iname, vcf, _tbi -> vcf }.collect(sort: true)
+    ch_pon_tbis = PON_CREATE_SHARD.out.vcf_chunk.map { _iname, _vcf, tbi -> tbi }.collect(sort: true)
 
     PON_MERGE_FINAL(ch_pon_vcfs, ch_pon_tbis, ch_ref_dict)
 }

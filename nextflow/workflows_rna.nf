@@ -5,17 +5,17 @@ nextflow.enable.dsl = 2
 //  workflows_rna.nf  -  RNA Fusion Sub-Workflow + RNA channel factory
 //
 //  Stage gating uses the SAME mechanism as the DNA workflow: a stageRuns('stage')
-//  predicate built on the shared stageRankMap() (single source of truth in
-//  utils_v3), so no gate hard-codes a rank literal.
+//  predicate built on the shared stageRankMap() (utils.nf), so no gate hard-codes
+//  a rank literal.
 //
-//  Rank map (utils_v3.validStages order):
+//  Rank map (utils.nf stageRankMap):
 //    1 mapping | 2 markdup | 3 metrics | 4 bqsr | 5 variant_calling
 //    6 annotation | 7 classification
 //  The RNA arm exercises 1,3,5,6,7 (markdup=2 is QC-only inside metrics;
 //  bqsr=4 is DNA-only and never run here).
 //
-//  Flow (gold-standard triad, matching nf-core/rnafusion):
-//    STAR (1 shared run) -> Arriba + STAR-Fusion(kickstart) + FusionCatcher
+//  Flow (caller triad, as nf-core/rnafusion):
+//    STAR -> Arriba; STAR-Fusion (own STAR run); FusionCatcher (opt-in)
 //    -> consensus (N-of-M + known-fusion rescue) -> FusionInspector validation
 //    -> annotation (known-fusion DB + COSMIC CGC) -> per-patient report.
 // ============================================================
@@ -58,10 +58,6 @@ workflow RNA_WORKFLOW {
     samplesheet
 
     main:
-    // -- stage gating: integer ranks, same mechanism as the DNA workflow --
-    // int start_rank = stageRankMap()[params.start_at]
-    // int stop_rank  = stageRankMap()[params.stop_at]
-
     // -- reference channels (real file OR [] for absent optionals) --------
     // One reference for the whole RNA arm: the CTAT genome + annotation the STAR index was
     // built from (STAR, Arriba, CRAM, stats, gene counts). rna_use_ctat_reference=false
@@ -72,8 +68,7 @@ workflow RNA_WORKFLOW {
     ch_gtf       = toFileChannel(use_ctat ? "${params.ctat_lib}/ref_annot.gtf"     : params.gtf)
 
 
-    // In shared mode the STAR index MUST be the CTAT lib's index (kickstart
-    // consistency); default to it unless params.star_index is set explicitly.
+    // STAR index: params.star_index, else the CTAT library's index (same genome as rna_use_ctat_reference).
     ch_ctat_lib    = toOptionalFileChannel(params.ctat_lib)   // required only when used (main.nf checks)
     ch_star_index  = params.star_index ? toFileChannel(params.star_index): toFileChannel("${params.ctat_lib}/ref_genome.fa.star.idx")
 
@@ -126,9 +121,9 @@ workflow RNA_WORKFLOW {
     // gated behind the mapping stage - gating it left it unbound on re-entry.
     ch_reads = ch_manifest.map { meta, reads -> tuple(meta.sample_id, meta, reads) }
         .groupTuple()
-        .map { sid, metas, reads_list ->
+        .map { _sid, metas, reads_list ->
             def m0          = metas[0]
-            def sample_meta = m0.findAll { k, v -> !(k in ['uid', 'rg']) }
+            def sample_meta = stripChunkMeta(m0)
             // Sort chunk pairs by R1 name (pairs move as units, so R1/R2 stay matched):
             // groupTuple order = completion order, which would change STAR's input hash.
             def pairs = reads_list.collect { rp -> rp }.sort { rp -> rp[0].name }
@@ -144,7 +139,6 @@ workflow RNA_WORKFLOW {
     if (stageRuns('mapping')) {
         STAR_ALIGN(ch_reads, ch_star_index)
         ch_bam      = STAR_ALIGN.out.bam           // tuple(meta, bam, bai)
-        ch_chimeric = STAR_ALIGN.out.chimeric      // tuple(meta, junction)
         ch_star_log = STAR_ALIGN.out.log
     }
     else {
@@ -159,10 +153,6 @@ workflow RNA_WORKFLOW {
                 : file("${params.input_bam_dir}/${meta.sample_id}.Aligned.sortedByCoord.out.bam.bai", checkIfExists: true)
             return tuple(meta, active_bam, active_idx)
         }
-        ch_chimeric = ch_reads.map { meta, _r1, _r2 ->
-            def j = file("${params.input_bam_dir}/${meta.sample_id}.Chimeric.out.junction")
-            tuple(meta, j.exists() ? j : [])
-        }
         ch_star_log = channel.empty()
     }
 
@@ -173,7 +163,7 @@ workflow RNA_WORKFLOW {
     ch_salmon_qc = channel.empty()
     if (params.salmon_transcripts && stageRuns('mapping')) {
         SALMON_QUANT(STAR_ALIGN.out.tx_bam, toFileChannel(params.salmon_transcripts))
-        ch_salmon_qc = SALMON_QUANT.out.results.map { meta, d -> d }
+        ch_salmon_qc = SALMON_QUANT.out.results.map { _meta, d -> d }
     }
 
     // disk: archive the (large) STAR BAM as CRAM - only when we actually aligned
@@ -198,8 +188,8 @@ workflow RNA_WORKFLOW {
         SAMTOOLS_STATS(ch_bam, ch_ref_fasta, ch_ref_fai)
 
         ch_qc = ch_star_log
-            .mix(RNASEQ_METRICS.out.metrics.map { meta, f -> f })
-            .mix(SAMTOOLS_STATS.out.stats.map    { meta, f -> f })
+            .mix(RNASEQ_METRICS.out.metrics.map { _meta, f -> f })
+            .mix(SAMTOOLS_STATS.out.stats.map    { _meta, f -> f })
             .mix(ch_salmon_qc)
             .collect(sort: true)
             .map { files -> tuple('rna_fusion', files) }
@@ -216,7 +206,7 @@ workflow RNA_WORKFLOW {
             ARRIBA(ch_bam, ch_ref_fasta, ch_gtf, ch_arriba_bl, ch_arriba_kf, ch_arriba_pd)
             ch_arriba = ARRIBA.out.fusions
         } else {
-            ch_arriba = ch_bam.map { meta, bam, bai -> tuple(meta, []) }
+            ch_arriba = ch_bam.map { meta, _bam, _bai -> tuple(meta, []) }
         }
 
         // ---- immune features: TCR/BCR (TRUST4) and HERV (Telescope) from the STAR BAM or CRAM ----
@@ -234,17 +224,12 @@ workflow RNA_WORKFLOW {
             EVIDENCE_BAM(ch_bam, ch_evidence_bed, ch_ref_fasta, ch_ref_fai)
         }
 
-        // ---- caller 2: STAR-Fusion (kickstart from junction, or full mode) ----
+        // ---- caller 2: STAR-Fusion (its own STAR run on the CTAT library) ----
         if (params.use_starfusion) {
-            if (params.rna_shared_star != false) {
-                ch_sf_in = ch_chimeric.map { meta, j -> tuple(meta, j, [], []) }
-            } else {
-                ch_sf_in = ch_reads.map { meta, r1, r2 -> tuple(meta, [], r1, r2) }
-            }
-            STARFUSION(ch_sf_in, ch_ctat_lib)
+            STARFUSION(ch_reads, ch_ctat_lib)
             ch_starf = STARFUSION.out.fusions
         } else {
-            ch_starf = ch_bam.map { meta, bam, bai -> tuple(meta, []) }
+            ch_starf = ch_bam.map { meta, _bam, _bai -> tuple(meta, []) }
         }
 
         // ---- caller 3: FusionCatcher (PE only; SE<130bp unsupported upstream) ----
@@ -255,32 +240,21 @@ workflow RNA_WORKFLOW {
             }
             FUSIONCATCHER(ch_fc_branch.run.map { meta, r1, r2 -> tuple(meta, r1, r2) }, ch_fc_db)
             ch_fc = FUSIONCATCHER.out.fusions
-                .mix(ch_fc_branch.skip.map { meta, r1, r2 -> tuple(meta, []) })
+                .mix(ch_fc_branch.skip.map { meta, _r1, _r2 -> tuple(meta, []) })
         } else {
-            ch_fc = ch_bam.map { meta, bam, bai -> tuple(meta, []) }
+            ch_fc = ch_bam.map { meta, _bam, _bai -> tuple(meta, []) }
         }
 
         // ---- consensus: join the three callers on sample_id, carry meta from BAM ----
-        ch_consensus_in = ch_bam.map { meta, bam, bai -> tuple(meta.sample_id, meta) }
+        ch_consensus_in = ch_bam.map { meta, _bam, _bai -> tuple(meta.sample_id, meta) }
             .join(ch_arriba.map { meta, f -> tuple(meta.sample_id, f) })
             .join(ch_starf.map  { meta, f -> tuple(meta.sample_id, f) })
             .join(ch_fc.map     { meta, f -> tuple(meta.sample_id, f) })
-            .map { sid, meta, a, s, f -> tuple(meta, a, s, f) }
+            .map { _sid, meta, a, s, f -> tuple(meta, a, s, f) }
 
         FUSION_CONSENSUS(ch_consensus_in, ch_known_fus, ch_gtf, ch_ctat_lib)
 
         // ---- in-silico validation: FusionInspector on the PASS_* candidate list ----
-        // if (params.use_fusioninspector) {
-        //     ch_fi_in = FUSION_CONSENSUS.out.candidates
-        //         .map { meta, c -> tuple(meta.sample_id, meta, c) }
-        //         .join(ch_reads.map { meta, r1, r2 -> tuple(meta.sample_id, r1, r2) })
-        //         .map { sid, meta, c, r1, r2 -> tuple(meta, c, r1, r2) }
-        //     FUSIONINSPECTOR(ch_fi_in, ch_ctat_lib)
-        //     ch_validated = FUSIONINSPECTOR.out.validated
-        // } else {
-        //     ch_validated = FUSION_CONSENSUS.out.consensus.map { meta, c -> tuple(meta, []) }
-        // }
-
         if (params.use_fusioninspector) {
             // 1. Filter consensus candidates to drop unannotated GTF genes
             FILTER_FUSION_CANDIDATES(
@@ -292,15 +266,14 @@ workflow RNA_WORKFLOW {
             ch_fi_in = FILTER_FUSION_CANDIDATES.out.filtered
                 .map { meta, c -> tuple(meta.sample_id, meta, c) }
                 .join(ch_reads.map { meta, r1, r2 -> tuple(meta.sample_id, r1, r2) })
-                .map { sid, meta, c, r1, r2 -> tuple(meta, c, r1, r2) }
+                .map { _sid, meta, c, r1, r2 -> tuple(meta, c, r1, r2) }
 
             // 3. Run FusionInspector on clean, filtered candidates
             FUSIONINSPECTOR(ch_fi_in, ch_ctat_lib)
             ch_validated = FUSIONINSPECTOR.out.validated
         } else {
-            ch_validated = FUSION_CONSENSUS.out.consensus.map { meta, c -> tuple(meta, []) }
+            ch_validated = FUSION_CONSENSUS.out.consensus.map { meta, _c -> tuple(meta, []) }
         }
-
     }
 
     // --------------------------------------------------------------------
@@ -311,7 +284,7 @@ workflow RNA_WORKFLOW {
             .map { meta, c -> tuple(meta.sample_id, meta, c) }
             .join(ch_validated.map { meta, v -> tuple(meta.sample_id, v) })
             .join(FUSION_CONSENSUS.out.names.map { meta, n -> tuple(meta.sample_id, n) })
-            .map { sid, meta, c, v, n -> tuple(meta, c, v, n) }
+            .map { _sid, meta, c, v, n -> tuple(meta, c, v, n) }
         ANNOTATE_FUSIONS(ch_annot_in, ch_cgc_tsv, ch_known_fus)
     }
 

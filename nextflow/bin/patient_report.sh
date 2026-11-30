@@ -61,14 +61,14 @@ else
   printf '\n## [2] COPY NUMBER\n(no Sequenza or CNVkit output)\n' >> $REPORT
 fi
 
-printf '\n## [3] LOH  (Sequenza; minor allele B==0; male chrX/chrY = HEMIZYGOUS, expected; unknown sex = SEX_UNKNOWN)\n' >> $REPORT
+printf '\n## [3] LOH  (Sequenza; minor allele B==0 with CNt>0 (CNt 0 = HOMDEL, section 2); male chrX/chrY = HEMIZYGOUS, expected; unknown sex = SEX_UNKNOWN)\n' >> $REPORT
 if has_rows seq_segments.txt; then
   awk -F'\t' -v sex="${SEX}" 'BEGIN{OFS="\t"; print "CHROM","START","END","CNt","A","B","STATUS"}
     NR==1{ for(i=1;i<=NF;i++) h[$i]=i; next }
     { b=$(h["B"]); if(b=="" || b=="NA")next; c=$(h["chromosome"])
       xy = (c ~ /^(chr)?[XY]$/)
       st = (xy && sex == "1") ? "HEMIZYGOUS" : (xy && sex != "0") ? "SEX_UNKNOWN" : "LOH"
-      if(b+0==0 && $(h["CNt"])!="") print c,$(h["start.pos"]),$(h["end.pos"]),$(h["CNt"]),$(h["A"]),b,st }' seq_segments.txt >> $REPORT
+      if(b+0==0 && $(h["CNt"])!="" && $(h["CNt"])!="NA" && $(h["CNt"])+0>0) print c,$(h["start.pos"]),$(h["end.pos"]),$(h["CNt"]),$(h["A"]),b,st }' seq_segments.txt >> $REPORT
 else echo "(no Sequenza output)" >> $REPORT; fi
 
 printf '\n## [4] STRUCTURAL VARIANTS  (Manta + AnnotSV; one row/SV, PASS. ACMG = germline framework, advisory)\n' >> $REPORT

@@ -84,7 +84,9 @@ def partner(sym, gid=""):
     return (i, main, ctat, {sym, main, ctat})
 
 def canon_key(p5, p3):
-    return "--".join(sorted([p5[0], p3[0]]))   # order-insensitive for matching
+    # directional 5'--3': only the 5'->3' product is the functional fusion, so a caller's
+    # reciprocal call (B--A) is a different event and never adds a vote to A--B
+    return p5[0] + "--" + p3[0]
 
 def split_pair(line):
     # Separators: TAB, '--', comma, semicolon, space. A single hyphen is a separator

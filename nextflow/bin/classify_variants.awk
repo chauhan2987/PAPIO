@@ -89,16 +89,6 @@ function clinvar_stars(s) {
     onc = (tolower(cgc_role) ~ /oncogene/)
     is_hotspot = (cosmic != "" && cosmic != "." && cosmic+0 >= COSMIC_STRONG+0)
     germ_ok    = ((gene in germ) && germ[gene] != "N")    # CGC GERMLINE=yes, or no GERMLINE column
-    # NMD escape (ClinGen SVI PVS1; SOP OVS1 caveat): a nonsense/frameshift in the last exon, or
-    # in the last 50 nt of the penultimate exon, of a multi-exon transcript. The Ensembl NMD plugin
-    # also flags the first 100 coding bases and single-exon transcripts, which the SVI tree does not
-    # downgrade, so its flag is used only for the penultimate-exon case.
-    ne = split(exon, ex, "/"); split(cdspos, cp, "-")
-    if (ne == 2) { nr = split(ex[1], er, "-"); ex[1] = er[nr] }     # "14-15/16" -> exon 15
-    trunc = (csq ~ /(stop_gained|frameshift_variant)/)
-    multi = (ne == 2 && ex[2]+0 > 1)
-    pen50 = (ex[1]+0 == ex[2]-1 && nmd == "NMD_escaping_variant" && cp[1] ~ /^[0-9]+$/ && cp[1]+0 > 101)
-    nmd_escape = trunc && multi && (ex[1]+0 == ex[2]+0 || pen50)
     # Gene-specific germline frequency thresholds (VCEP), else the global ones.
     ba1g = (gene in gba1) ? gba1[gene] : BA1
     bs1g = (gene in gbs1) ? gbs1[gene] : AF_CUTOFF
@@ -119,7 +109,9 @@ function clinvar_stars(s) {
         # Somatic ONCOGENICITY, gene-role aware; points follow the ClinGen/CGC/VICC SOP
         # (Horak 2022: >=10 oncogenic, 6-9 likely oncogenic):
         #   TSG null variant (OVS1, 8)                -> MODERATE; + COSMIC >= cosmic_recurrence_min (OM3) -> STRONG
-        #     last-exon truncation (NMD escape)       -> one step lower (VUS_CANCER_GENE; MODERATE if recurrent)
+        #     (NMD-escaping truncations are not downgraded: ClinGen SVI PVS1 keeps strong evidence when
+        #      >10% of the protein is removed, e.g. APC truncations in its last exon; the protein length
+        #      is not in the annotation, so the variant is left at the null-variant level for review)
         #   no coding/splice impact (LOW/MODIFIER)    -> LOW_IMPACT (not assessed; not LIKELY_BENIGN)
         #   oncogene non-null, COSMIC-recurrent       -> MODERATE; >= cosmic_strong_min (OS3-like) -> STRONG
         #   null variant in an oncogene               -> VUS_CANCER_GENE (LoF is not the mechanism; review)
@@ -128,8 +120,7 @@ function clinvar_stars(s) {
         #   ClinVar germline P/LP                     -> shown only, never oncogenicity evidence
         if (oc == "benign" || is_common)            cls = "LIKELY_BENIGN"
         else {
-            if      (tsg && lof && nmd_escape)      cls = is_recurrent ? "ONCOGENIC_MODERATE" : "VUS_CANCER_GENE"
-            else if (tsg && lof)                    cls = is_recurrent ? "ONCOGENIC_STRONG" : "ONCOGENIC_MODERATE"
+            if      (tsg && lof)                    cls = is_recurrent ? "ONCOGENIC_STRONG" : "ONCOGENIC_MODERATE"
             else if (onc && !lof && moderate && is_recurrent) cls = is_hotspot ? "ONCOGENIC_STRONG" : "ONCOGENIC_MODERATE"
             else if (onc && lof)                    cls = "VUS_CANCER_GENE"
             else if (in_cgc && is_recurrent && (high || moderate)) cls = "ONCOGENIC_MODERATE"

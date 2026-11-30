@@ -58,6 +58,8 @@ done
 
     # Select one caller VCF (PASS / somatic-filtered), split multiallelics and
     # left-align, so alleles match across callers. Writes BCF to $3.
+    # 'PASS,.' is one bcftools argument, not two array elements
+    # shellcheck disable=SC2054
     select_norm() {
         local invcf="$1" mode="$2" out="$3" sel vs_hdr
         case "$mode" in
@@ -263,7 +265,7 @@ HDR
             if [ -z "$c_t" ] || [ -z "$c_n" ]; then
                 echo "ERROR: could not resolve tumour/normal samples in $bcf ($caller)" >&2; exit 1
             fi
-            bcftools view "${mask[@]}" -O u "$bcf" \
+            bcftools view ${mask[@]+"${mask[@]}"} -O u "$bcf" \
               | bcftools annotate -x INFO -O u - \
               | bcftools annotate -a fill.tsv.gz -h fill_hdr.txt \
                     -c CHROM,POS,REF,ALT,INFO/CALLERS,INFO/NCALLERS,INFO/CONS_SOURCE,INFO/CONS_FILTER -O u - \

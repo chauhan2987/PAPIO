@@ -61,7 +61,7 @@ def warnParams(List names, String reason) {
 
 
 // ============================================================
-//  VALIDATION - STAGE-AWARE. Returns [startRank, stopRank].
+//  VALIDATION - STAGE-AWARE. Returns [startRank, stopRank, samplesheet].
 //  Called once at the top of workflow{} (strict: no top-level run).
 // ============================================================
 def validateParams() {
@@ -101,11 +101,6 @@ def validateParams() {
         rna_strandedness     : ['auto', 'yes', 'no', 'unstranded', 'forward', 'reverse', 'fr', 'rf',
                                 'fr-firststrand', 'fr-secondstrand'],
     ]
-    // removed: germline calling on a somatic run's normals is the germline arm (-resume reuses the alignment)
-    ['germline_on_normals', 'gcnv_in_somatic'].each { k ->
-        if (params.containsKey(k))
-            error "ERROR: params.${k} was removed - run analysis: germline on the normals (with -resume on the somatic work_root the alignment is reused)"
-    }
     enumParams.each { k, allowed ->
         def v = (k == 'rna_strandedness') ? rnaStrandedness() : params[k]     // only strandedness is case-normalised
         if (v != null && !(v.toString() in allowed))
@@ -134,7 +129,7 @@ def validateParams() {
 
     // -- Guards against SILENT misconfiguration (each of these has bitten a real run) --
     // (1) '--flag false' on the command line arrives as the STRING "false" (truthy).
-    def boolText = params.findAll { k, v -> v instanceof String && v.toLowerCase() in ['true', 'false'] }
+    def boolText = params.findAll { _k, v -> v instanceof String && v.toLowerCase() in ['true', 'false'] }
     if (boolText)
         error "ERROR: parameter(s) ${boolText.keySet().join(', ')} hold the TEXT 'true'/'false' " +
               "(command-line booleans arrive as strings, and 'false' then counts as TRUE). Set them in the params YAML."
@@ -167,7 +162,7 @@ def validateParams() {
         error "ERROR: workDir is '${workflow.workDir}' - params.work_root was unset when nextflow.config was read. " +
               "Set work_root in the params file (a later -c config is read too late)."
     def procCfg = workflow.session?.config?.navigate('process')
-    def nullCtr = (procCfg instanceof Map) ? procCfg.findAll { k, v ->
+    def nullCtr = (procCfg instanceof Map) ? procCfg.findAll { _k, v ->
         v instanceof Map && v.container != null && v.container.toString().startsWith('null/') }.keySet() : []
     if (nullCtr)
         error "ERROR: container paths start with 'null/' (${nullCtr.take(3).join(', ')}...) - params.container_dir was unset " +
@@ -349,7 +344,7 @@ def validateParams() {
 
 // ============================================================
 //  VALIDATION - RNA FUSION ARM (called from validateParams when assay=='rna')
-//  Returns [startRank, stopRank]. Uses the shared stage vocabulary; the RNA
+//  Returns [startRank, stopRank, samplesheet]. Uses the shared stage vocabulary; the RNA
 //  path exercises mapping - metrics - variant_calling - annotation -
 //  classification (markdup/bqsr are DNA-only and never gated here).
 // ============================================================
@@ -388,7 +383,7 @@ def validateRnaParams(int startRank, int stopRank, String sheet) {
     // Mid-pipeline re-entry needs staged STAR outputs.
     if (startRank > stageRank()['mapping'] && !params.input_bam_dir)
         error "ERROR: start_at='${params.start_at}' requires params.input_bam_dir " +
-              "(dir of <sample_id>.Aligned.sortedByCoord.out.bam [+ .Chimeric.out.junction])."
+              "(dir of <sample_id>.Aligned.sortedByCoord.out.bam + .bai, or <sample_id>.cram + .crai)."
 
     // -- STAGE 1 mapping (RNA: STAR) --------------------------------
     if (runsStage('mapping', startRank, stopRank)) {
@@ -412,11 +407,6 @@ def validateRnaParams(int startRank, int stopRank, String sheet) {
             requireParams(['ctat_lib'], "for STAR-Fusion / FusionInspector (CTAT genome library)")
         if (params.use_fusioncatcher)
             requireParams(['fusioncatcher_db'], "for FusionCatcher (or set use_fusioncatcher=false)")
-        // STAR writes the chimeric junction format STAR-Fusion >= 1.9 reads (header + multimapping
-        // columns) only with --chimMultimapNmax > 0, which STAR refuses together with the WithinBAM
-        // output Arriba needs; one shared STAR run therefore cannot feed both callers.
-        if (params.rna_shared_star == true && params.use_starfusion)
-            error "ERROR: rna_shared_star: true cannot feed STAR-Fusion (STAR cannot write STAR-Fusion's chimeric junction format together with Arriba's WithinBAM output). Set rna_shared_star: false (STAR-Fusion then runs its own STAR), or use_starfusion: false."
         warnParams(['known_fusions_tsv'], "single-caller known-fusion RESCUE and known-fusion tiering will be limited")
     }
 
@@ -430,9 +420,8 @@ def validateRnaParams(int startRank, int stopRank, String sheet) {
 
 
 // ============================================================
-//  RUN SUMMARY  (function - called from workflow{})
+//  RESUME GUARD
 // ============================================================
-// pad helper for the summary table (top-level function; strict-safe)
 // Resume guard. With the strict (v2) syntax parser, default since Nextflow 26.04, a
 // parameter used inside a process script is not part of the task hash: after a parameter
 // change, -resume reuses the old task results (verified on 26.04.1: a changed
@@ -490,14 +479,17 @@ def checkResumeParams() {
     snap.text = cur.collect { k, v -> "${k}\t${v}" }.join('\n') + '\n'
 }
 
+// ============================================================
+//  RUN SUMMARY  (function - called from workflow{})
+// ============================================================
+// pad helper for the summary table
 def pad(s, n) { (s ?: 'not set').toString().padRight(n) }
 
-// ============================================================
 def printSummary() {
     def col = 110
     log.info """
 ----------------------------------------------------------------
--              CLINICAL EXOME PIPELINE                         -
+-              PAPIO                                           -
 ----------------------------------------------------------------
 -  Assay           : ${pad(params.assay, col)}-
 -  Analysis        : ${pad(params.analysis, col)}-
@@ -531,7 +523,7 @@ def printSummary() {
 // ============================================================
 workflow {
     main:
-    def (startRank, stopRank, sheet) = validateParams()
+    def (_startRank, _stopRank, sheet) = validateParams()
     checkResumeParams()
     log.info "Samplesheet: ${sheet}"
     printSummary()

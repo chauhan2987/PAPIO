@@ -118,7 +118,7 @@ else
     AF_NAME="${AF_FIELD}"; AF_FMT='.'
 fi
 
-# Exon number (n/N) for the last-exon (NMD-escape) check on truncating variants.
+# Exon number (n/N), CDS position and NMD flag (kept as columns of the extraction; not used in the class).
 if grep -qx "EXON" <<< "$fields"; then EXON_FMT='\t%EXON'; else EXON_FMT='\t.'; fi
 if grep -qx "CDS_position" <<< "$fields"; then EXON_FMT="${EXON_FMT}\t%CDS_position"; else EXON_FMT="${EXON_FMT}\t."; fi
 if grep -qx "NMD" <<< "$fields"; then EXON_FMT="${EXON_FMT}\t%NMD"; else EXON_FMT="${EXON_FMT}\t."; fi
@@ -153,12 +153,12 @@ CSQ_FMT="%CHROM\t%POS\t%REF\t%ALT\t%SYMBOL\t%Consequence\t%IMPACT\t${AF_FMT}\t${
 if grep -qx "PICK" <<< "$fields"; then
     bcftools view ${SEL[@]+"${SEL[@]}"} -f PASS,. -Ou "${VCF}" \
     | bcftools +split-vep -d -f "%PICK\t${CSQ_FMT}" - \
-    | awk -F'\t' '$1 == "1"' | cut -f2- | sort -u -T . > variants_raw.tsv
+    | awk -F'\t' '$1 == "1"' | cut -f2- | sort -u -T . | sort -t$'\t' -k1,1V -k2,2n -s -T . > variants_raw.tsv
 else
     echo "WARN: no VEP PICK field; using worst consequence across transcripts" >&2
     bcftools view ${SEL[@]+"${SEL[@]}"} -f PASS,. -Ou "${VCF}" \
     | bcftools +split-vep -s worst -d -f "${CSQ_FMT}" - \
-    | sort -u -T . > variants_raw.tsv
+    | sort -u -T . | sort -t$'\t' -k1,1V -k2,2n -s -T . > variants_raw.tsv
 fi
 
 

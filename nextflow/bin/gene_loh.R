@@ -57,7 +57,8 @@ write.table(out, args[3], sep="\t", quote=FALSE, row.names=FALSE)
 L    <- sum(seglen[ok])
 fga  <- if (L > 0) sum(seglen[ok & seg$CNt != base]) / L else NA_real_
 okb  <- ok & !is.na(seg$B)
-floh <- if (sum(seglen[okb]) > 0) sum(seglen[okb & seg$B == 0]) / sum(seglen[okb]) else NA_real_
+# LOH = B == 0 with copies left (CNt 0 is a homozygous deletion, not LOH)
+floh <- if (sum(seglen[okb]) > 0) sum(seglen[okb & seg$B == 0 & seg$CNt > 0]) / sum(seglen[okb]) else NA_real_
 # Sequenza's own fit (confints_CP.txt, Sequenza 3.x: row 2 = point estimate).
 cp <- tryCatch(read.delim(args[9], sep="\t", header=TRUE), error=function(e) NULL)
 s_cell <- if (!is.null(cp) && nrow(cp) >= 2 && "cellularity" %in% colnames(cp)) cp$cellularity[2] else NA
@@ -83,7 +84,7 @@ if (length(args) >= 6 && nzchar(args[6])) {
     ov <- pmin(arm$end[i], seg$end.pos[idx]) - pmax(arm$start[i], seg$start.pos[idx]) + 1
     h  <- ov > 0 & !is.na(seg$CNt[idx]); if (!any(h)) next
     o  <- ov[h]; cn <- seg$CNt[idx][h]; b <- seg$B[idx][h]; cov <- sum(o)
-    lf <- sum(o[cn < base]) / cov; gf <- sum(o[cn > base]) / cov; hf <- sum(o[!is.na(b) & b == 0]) / cov
+    lf <- sum(o[cn < base]) / cov; gf <- sum(o[cn > base]) / cov; hf <- sum(o[!is.na(b) & b == 0 & cn > 0]) / cov
     call <- if (lf >= minf) "LOSS" else if (gf >= minf) "GAIN" else "NEUTRAL"
     rows[[length(rows) + 1]] <- data.frame(arm=arm$arm[i], chromosome=arm$chr_out[i], covered_bp=format(cov, scientific=FALSE),
                                            loss_frac=round(lf,4), gain_frac=round(gf,4), loh_frac=round(hf,4), call=call)
