@@ -117,7 +117,7 @@ def add(store, p5, p3, bp5, bp3, caller, support, extra, strands=("", "")):
     d = store.setdefault(key, {
         "genes": (g5, g3), "ctat": (p5[2], p3[2]), "bp5": bp5, "bp3": bp3,
         "callers": set(), "by_caller": {}, "arriba_conf": "", "type": "", "known": False,
-        "alias5": set(), "alias3": set(), "strands": ("", ""), "arriba_best": None
+        "alias5": set(), "alias3": set(), "strands": ("", ""), "arriba_best": None, "frame": ""
     })
     d["callers"].add(caller)
     d["alias5"] |= p5[3]; d["alias3"] |= p3[3]
@@ -137,6 +137,7 @@ def add(store, p5, p3, bp5, bp3, caller, support, extra, strands=("", "")):
             d["bp5"] = bp5 or d["bp5"]; d["bp3"] = bp3 or d["bp3"]
             if extra.get("arriba_conf"): d["arriba_conf"] = extra["arriba_conf"]
             if extra.get("type"):        d["type"] = extra["type"]
+            d["frame"] = extra.get("frame", "")
             if all(strands):             d["strands"] = strands
     elif d["arriba_best"] is None and not d["bp5"] and bp5:
         d["genes"] = (g5, g3); d["ctat"] = (p5[2], p3[2])
@@ -168,7 +169,7 @@ try:
                 except Exception: pass
             s5, s3 = g("strand1(gene/fusion)").split("/")[0], g("strand2(gene/fusion)").split("/")[0]
             add(store, p5, p3, bp5, bp3, "arriba", sup,
-                {"arriba_conf": g("confidence"), "type": g("type")},
+                {"arriba_conf": g("confidence"), "type": g("type"), "frame": g("reading_frame")},
                 (s5 if s5 in ("+", "-") else "", s3 if s3 in ("+", "-") else ""))
 except FileNotFoundError:
     pass
@@ -303,7 +304,7 @@ for key, d in store.items():
         f"{g5}--{g3}", g5, g3, d["bp5"], d["bp3"],
         ",".join(sorted(d["callers"])), str(ncall), str(support),
         d["arriba_conf"] or ".", "yes" if is_known else "no",
-        "yes" if readthrough else "no", verdict, by_caller
+        "yes" if readthrough else "no", verdict, by_caller, d["frame"] or "."
     ])
 
 # sort: PASS_CONSENSUS, PASS_KNOWN, REVIEW; then by caller count / support desc
@@ -314,7 +315,7 @@ with open(f"{SAMPLE}_fusion_consensus.tsv", "w", newline="") as out:
     w = csv.writer(out, delimiter="\t", lineterminator="\n")
     w.writerow(["FusionName","Gene5","Gene3","Breakpoint5","Breakpoint3",
                 "Callers","NumCallers","TotalSupport","Arriba_Confidence",
-                "KnownFusion","ReadThrough","Verdict","SupportByCaller"])
+                "KnownFusion","ReadThrough","Verdict","SupportByCaller","ReadingFrame"])
     w.writerows(out_rows)
 
 # FusionInspector candidate list = confident set only (PASS_*), directional "A--B", in the CTAT

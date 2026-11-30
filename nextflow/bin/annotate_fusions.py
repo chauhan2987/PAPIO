@@ -121,6 +121,13 @@ for line in rows[1:]:
     partner_cgc = (ig5 != ig3) and bool(role.get(g3 if ig5 else g5, ""))
     hla = g5.startswith("HLA-") or g3.startswith("HLA-")
     ig_artifact = ig_hla and (hla or not partner_cgc)
+    # Reading frame (Arriba): an oncogenic fusion with an activated partner (kinase, transcription
+    # factor) needs the 3' partner's coding sequence in frame. An out-of-frame or premature-stop
+    # product only fits loss of function, i.e. a tumour-suppressor partner. '.' = unknown or
+    # non-coding breakpoint (promoter swap, UTR): not judged.
+    frame = col(f, "ReadingFrame", ".") or "."
+    out_of_frame = frame in ("out-of-frame", "stop-codon")
+    tsg_partner = "TSG" in r5.upper() or "TSG" in r3.upper()
 
     # tiering (computational; for pathologist review - not a final AMP/CAP tier)
     # A catalogued pair needs real support: multi-caller consensus, OR a single-caller
@@ -139,7 +146,7 @@ for line in rows[1:]:
     elif readthrough or ig_artifact:
         tier = "LIKELY_ARTIFACT"
     elif in_cgc and verdict == "PASS_CONSENSUS":
-        tier = "LIKELY_ONCOGENIC"
+        tier = "VUS" if (out_of_frame and not tsg_partner) else "LIKELY_ONCOGENIC"
     elif verdict == "PASS_CONSENSUS":
         tier = "VUS"
     else:
@@ -151,7 +158,7 @@ for line in rows[1:]:
         col(f, "Arriba_Confidence"), "yes" if is_known else "no",
         "yes" if in_cgc else "no", (r5 or ".") + "|" + (r3 or "."),
         "yes" if readthrough else "no", "yes" if ig_hla else "no",
-        fi_confirmed, fi_reads or ".", verdict, tier, col(f, "SupportByCaller", ".")
+        fi_confirmed, fi_reads or ".", verdict, tier, col(f, "SupportByCaller", "."), frame
     ])
 
 order = {"KNOWN_ONCOGENIC":0,"LIKELY_ONCOGENIC":1,"KNOWN_LOW_SUPPORT":2,
@@ -164,7 +171,8 @@ with open(f"{SAMPLE}_fusions_annotated.tsv", "w") as o:
     o.write("\t".join([
         "FusionName","Gene5","Gene3","Breakpoint5","Breakpoint3","Callers","NumCallers",
         "TotalSupport","Arriba_Confidence","KnownFusion","In_CGC","CGC_Roles(5|3)",
-        "ReadThrough","IG_HLA_Locus","FI_Confirmed","FI_JunctionReads","Verdict","TIER","SupportByCaller"
+        "ReadThrough","IG_HLA_Locus","FI_Confirmed","FI_JunctionReads","Verdict","TIER","SupportByCaller",
+        "ReadingFrame"
     ]) + "\n")
     for r in out:
         o.write("\t".join(r) + "\n")

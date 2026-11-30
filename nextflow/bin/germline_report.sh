@@ -119,7 +119,7 @@ elif [ -s snv.vcf.gz ]; then
       | awk -F'\t' -v maxaf="${LOF_MAX_AF}" 'BEGIN { OFS = "\t"; while ((getline g < "report_genes.txt") > 0) G[g] = 1 }
           $7 == "HIGH" && $6 ~ /(stop_gained|frameshift_variant|splice_acceptor_variant|splice_donor_variant|start_lost|transcript_ablation)/ &&
           (toupper($5) in G) && ($8 == "" || $8 == "." || $8 + 0 < maxaf + 0) {
-              ne = split($11, ex, "/"); split($12, cp, "-")
+              ne = split($11, ex, "/"); split($12, cpl, "/"); split(cpl[1], cp, "-")   # CDS_position "start[-end]/length"
               if (ne == 2) { nr = split(ex[1], er, "-"); ex[1] = er[nr] }
               if ($6 !~ /(stop_gained|frameshift_variant)/) esc = "NA"
               else if (ne != 2) esc = "NA"

@@ -1511,6 +1511,7 @@ process ANNOTATE_VCF {
         \$syn_flag \\
         --fasta ${ref_fasta} \\
         --everything \\
+        --total_length \\
         --flag_pick_allele_gene \\
         --pick_order mane_select,mane_plus_clinical,canonical,appris,tsl,biotype,ccds,rank,length \\
         ${plugins_flag} \\

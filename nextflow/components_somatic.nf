@@ -331,6 +331,7 @@ process VARSCAN {
     def min_var_frq = params.varscan_min_var_freq    ?: 0.05
     def somatic_p   = params.varscan_somatic_pvalue  ?: 0.05
     def prefix      = "${meta.sample_id}.${interval_name}.varscan"
+    def fpfilter    = (params.varscan_fpfilter != false)
     // Region: WGS shard (interval_list or BED) | WES capture BED | none.
     def region_prep = ''
     def region_flag = ''
@@ -372,6 +373,44 @@ process VARSCAN {
     for kind in snp indel; do
         [ -e "${prefix}.\${kind}.vcf" ] || : > "${prefix}.\${kind}.vcf"
     done
+
+    # False-positive filter (VarScan documentation: somatic -> fpfilter with bam-readcount on the
+    # tumour BAM): strand bias, read position, mismatch quality, mapping/base quality and read
+    # length of the variant-supporting reads. Failing calls keep their FILTER reason
+    # (--keep-failures 1); only PASS somatic calls (SS=2) vote downstream. Read counts are taken
+    # for somatic calls only; bam-readcount reports an indel at the base after the VCF anchor, so
+    # indel sites span POS..POS+1. The read-length thresholds (VarScan default 90, for >= 100-bp
+    # reads) are lowered to 90% of the read length for shorter reads.
+    if ${fpfilter}; then
+        rl=\$( (samtools view ${tumor_bam} || true) | awk 'NR > 20000 { exit } length(\$10) > m { m = length(\$10) } END { print m + 0 }')
+        min_rl=\$(( rl * 9 / 10 < 90 ? rl * 9 / 10 : 90 ))
+        for kind in snp indel; do
+            vcf="${prefix}.\${kind}.vcf"
+            grep -q '^#CHROM' "\$vcf" || continue
+            mv "\$vcf" raw.vcf
+            awk -F'\\t' -v k="\$kind" 'BEGIN { OFS = "\\t" } !/^#/ && \$8 ~ /(^|;)SS=2(;|\$)/ { print \$1, \$2, (k == "indel" ? \$2 + 1 : \$2) }' raw.vcf > sites.txt
+            : > readcounts.txt
+            if [ -s sites.txt ]; then
+                bam-readcount -q 20 -b 20 -w 1 -f ${ref_fasta} -l sites.txt ${tumor_bam} > readcounts.txt
+            fi
+            varscan fpfilter raw.vcf readcounts.txt \\
+                --output-file "\$vcf" \\
+                --keep-failures 1 \\
+                --min-var-freq ${min_var_frq} \\
+                --min-ref-avgrl "\$min_rl" --min-var-avgrl "\$min_rl"
+            # fpfilter joins several failure reasons with ',' (VCF uses ';') and writes some of them
+            # (NoReadCounts, RefAvgRL, ...) without a ##FILTER header line: repair both
+            awk -F'\\t' 'BEGIN { OFS = "\\t" }
+                NR == FNR { if (/^##FILTER=<ID=/) { id = \$0; sub(/^##FILTER=<ID=/, "", id); sub(/[,>].*/, "", id); have[id] = 1 }
+                            else if (!/^#/) { n = split(\$7, a, /[,;]/); for (i = 1; i <= n; i++) if (a[i] != "PASS" && a[i] != ".") used[a[i]] = 1 }
+                            next }
+                /^#CHROM/ { for (id in used) if (!(id in have)) print "##FILTER=<ID=" id ",Description=\\"VarScan fpfilter: " id "\\">" }
+                !/^#/     { gsub(/,/, ";", \$7) }
+                { print }' "\$vcf" "\$vcf" > fixed.vcf
+            mv fixed.vcf "\$vcf"
+            rm -f raw.vcf sites.txt readcounts.txt
+        done
+    fi
     """
 }
 

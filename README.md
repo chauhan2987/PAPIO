@@ -168,7 +168,7 @@ The pipeline looks for these files in `containers/` (`container_dir`). The names
 | `container_strelka` | `strelka2.sif` | Strelka2 2.9.10 |
 | `container_strelka_af` | `strelka_tag_af.sif` | pysam, bcftools (adds AF/AD to Strelka2 calls) |
 | `container_muse` | `muse_bcftools.sif` | MuSE 2.1.2, bcftools 1.23.1 |
-| `container_varscan` | `varscan.sif` | VarScan 2.4.6 |
+| `container_varscan` | `varscan.sif` | VarScan 2.4.6, bam-readcount 1.0.1 |
 | `container_deepvariant` | `deepvar_freebayes.sif` | DeepVariant 1.10.0, freebayes 1.3.10 (unused optional germline caller) |
 | `container_msisensor` | `msisensorpro.sif` | MSIsensor-pro 1.2.0 |
 | `container_sequenza` | `sequenza.sif` | sequenza-utils / R sequenza 3.0.0 |
@@ -255,7 +255,7 @@ start_at:               mapping         # mapping | markdup | metrics | bqsr | v
 stop_at:                classification
 allow_param_change_on_resume: true  # -resume after a parameter change: true = warn and continue; false = stop
 write_manifest:         true
-preflight_references:   true            # check references before any job is submitted
+preflight_references:   true            # check references before any job is submitted (build, contig names, BED order)
 
 # ---------------- Input / output ----------------
 pipeline_root:          ${projectDir}/..               # repository root (genomics_pipeline/); ${projectDir} = its nextflow/ folder
@@ -394,7 +394,6 @@ telescope_gtf:          ${projectDir}/../references/telescope/HERV_rmsk.hg38.v2.
 # ---------------- LSF ----------------
 lsf_queue_short:        short
 lsf_queue_medium:       medium
-lsf_queue_high:         long
 lsf_queue_long:         long
 lsf_project:            null
 ```
@@ -473,7 +472,7 @@ reference file is set. Stages run in the order listed.
 
 | Stage | Processes | Kind |
 |---|---|---|
-| 0 | `PREFLIGHT_REFERENCES` | toggle (`preflight_references`, on) |
+| 0 | `PREFLIGHT_REFERENCES` (resource VCFs and capture BEDs vs the reference: build, contig names; BEDs also within the contigs and in reference order) | toggle (`preflight_references`, on) |
 | | `MANIFEST_ROW` → `WRITE_MANIFEST` | toggle (`write_manifest`, off) |
 | 1 mapping | `PREPROCESS_AND_ALIGN_DNA` (fastp → bwa-mem2 → samtools fixmate) for `dedup_mode: markdup`, or `ALIGN_DNA_UMI` (fgbio FastqToBam → bwa-mem2 → ZipperBams) for the UMI modes; `MULTIQC_TRIMMING` | required |
 | 2 markdup | `MERGE_AND_MARK_DUPLICATES` (`markdup`), `MERGE_AND_MARKDUP_UMI` (`umi_markdup`) or `MERGE_AND_CONSENSUS` (`umi_consensus`); `MULTIQC_MARKDUP` | required (one, by `dedup_mode`) |
@@ -556,7 +555,7 @@ the cut-offs is REVIEW.
 | | `CRAM_CONVERT` | toggle (`rna_cram_convert`, off) |
 | 3 metrics | `RNASEQ_METRICS` (Picard CollectRnaSeqMetrics; strandedness inferred from the STAR gene counts when `rna_strandedness: auto`); `SAMTOOLS_STATS`; `MULTIQC` | required |
 | 5 variant calling | `ARRIBA` | toggle (`use_arriba`, on) |
-| | `STARFUSION` (its own STAR run on the CTAT library; `rna_shared_star: true` is refused with STAR-Fusion, which needs a chimeric-junction format STAR cannot write alongside Arriba's input) | toggle (`use_starfusion`, on) |
+| | `STARFUSION` (its own STAR run on the CTAT library) | toggle (`use_starfusion`, on) |
 | | `FUSIONCATCHER` | toggle (`use_fusioncatcher`, off; needs `fusioncatcher_db`) |
 | | `FUSION_CONSENSUS` | required |
 | | `FILTER_FUSION_CANDIDATES` → `FUSIONINSPECTOR` | toggle (`use_fusioninspector`, on) |
@@ -602,10 +601,11 @@ one of these modes; the defaults give the first.
 | Mutect2-anchored vote (default) | nothing | Mutect2 PASS calls that ≥ 2 callers report (Mutect2 counts as one) | Publication; fresh-frozen or FFPE. Keeps Mutect2's contamination, FFPE orientation-bias and panel-of-normals filters |
 | True consensus | `consensus_backbone: union` | Any call that ≥ 2 callers report, Mutect2 as one vote. Includes calls Mutect2 missed or filtered | Higher sensitivity; the PCAWG / TCGA MC3 approach |
 | True consensus without Mutect2 | `consensus_backbone: union`, `use_mutect2: false`, at least two of `use_strelka2`, `use_muse`, `use_varscan` | Any call that ≥ 2 of those callers report | When Mutect2 cannot run. No contamination, FFPE or panel-of-normals filtering |
-| One caller | `somatic_consensus: false`, `somatic_caller: <caller>` | That caller's calls; no vote | Least compute. `mutect2` (default) is the GATK standard; `muse` gives no indels; `varscan` alone has many false positives |
+| One caller | `somatic_consensus: false`, `somatic_caller: <caller>` | That caller's calls; no vote | Least compute. `mutect2` (default) is the GATK standard; `muse` gives no indels |
 
 **How the vote works.** Only the callers the mode needs are run. Each caller's calls are first reduced to its own
-passing set (Mutect2 and Strelka2 PASS, MuSE without `muse_exclude_tier`, VarScan2 somatic status SS=2), split into
+passing set (Mutect2 and Strelka2 PASS, MuSE without `muse_exclude_tier`, VarScan2 somatic status SS=2 that passed
+its false-positive filter `fpfilter`), split into
 single alleles and left-aligned, so that the same variant matches across callers. SNVs and indels have their own
 threshold. MuSE does not vote on indels, and a threshold above the number of callers that ran is lowered to that number.
 Calls below the threshold are kept with FILTER `LOWCONSENSUS` (`consensus_filter_mode: tag`) or dropped (`remove`).
@@ -623,6 +623,7 @@ for a call Mutect2 never made. Without Mutect2, and for a single caller other th
 | `consensus_min_snv_callers`, `consensus_min_indel_callers` | `2` | Callers needed for an SNV / an indel (≥ 2) |
 | `consensus_filter_mode` | `tag` \| `remove` | Calls below the threshold: labelled `LOWCONSENSUS`, or dropped |
 | `muse_exclude_tier` | `Tier5` | MuSE tier not counted as a vote |
+| `varscan_fpfilter` | `true` \| `false` | VarScan2 `fpfilter` on the tumour reads (bam-readcount): strand bias, read position, mismatch and mapping quality, read length; failing calls keep their FILTER reason and do not vote |
 
 The run stops at start-up with a message when the settings cannot give a vote: a threshold below 2; Mutect2 with no
 other caller switched on; or `use_mutect2: false` with the Mutect2 backbone or with
@@ -647,7 +648,7 @@ ploidy is 1.6–2.4: CNVkit centres log2 on the median, so rescaling a polyploid
 Otherwise CNVkit's threshold calling is used. The patient report takes copy number from Sequenza whenever it ran.
 
 **RNA fusion consensus.** Arriba and STAR-Fusion run by default and FusionCatcher on request (`use_fusioncatcher`). A
-fusion is PASS_CONSENSUS when at least `fusion_min_callers` callers (default 2) report the same gene pair (matched on
+fusion is PASS_CONSENSUS when at least `fusion_min_callers` callers (default 2) report the same fusion, 5′ gene then 3′ gene (a reciprocal B--A call is a different fusion; matched on
 Ensembl gene IDs, so symbol differences between annotation releases do not split a fusion; the threshold is capped
 at the number of callers that ran, and with Arriba alone its low-confidence calls stay REVIEW), and
 PASS_KNOWN when only one caller reports it but the pair is in the known-fusion list (`known_fusions_tsv`); all other
@@ -656,7 +657,10 @@ calls are REVIEW. Read support is counted per caller and never added across call
 fusion is tiered KNOWN_ONCOGENIC only with at least `fusion_known_min_reads` supporting reads (default 3) and, when FusionInspector ran, its confirmation; otherwise it is KNOWN_LOW_SUPPORT. A pair is flagged
 as read-through when Arriba calls it one, or when both genes lie on the same strand with the 5′ partner upstream of the
 3′ partner within `fusion_readthrough_kb` (default 200 kb); duplications and inversions between neighbouring genes
-(FGFR3::TACC3) are not.
+(FGFR3::TACC3) are not. A consensus fusion with a Cancer Gene Census partner is LIKELY_ONCOGENIC, except when Arriba
+reports the product out of frame or with a premature stop (`ReadingFrame`) and neither partner is a tumor suppressor: an
+activated partner needs its coding sequence in frame, so such a fusion is VUS. An unknown frame ('.', e.g. a
+breakpoint in a UTR, as in promoter swaps) is not judged.
 
 **Oncogenes and tumor suppressors.** Gene roles come from the COSMIC Cancer Gene Census (`CGC_ROLE` column), and the
 somatic rules follow the point system of the ClinGen/CGC/VICC oncogenicity standard (Horak et al., 2022). A null variant
@@ -664,10 +668,12 @@ somatic rules follow the point system of the ClinGen/CGC/VICC oncogenicity stand
 ONCOGENIC_STRONG when the same change is seen in at least `cosmic_recurrence_min` COSMIC samples. In an oncogene, a
 missense or in-frame change seen in at least `cosmic_recurrence_min` COSMIC samples is ONCOGENIC_MODERATE, and
 ONCOGENIC_STRONG from `cosmic_strong_min` samples (default 50); null variants in oncogenes are left for review, because
-gene activation rarely works by truncation. Stop-loss variants lengthen the protein and are not treated as null. A
-nonsense or frameshift variant in the last exon, or in the last 50 nucleotides of the penultimate exon, of a multi-exon
-transcript escapes nonsense-mediated decay and may leave a working protein (ClinGen PVS1 guidance), so it is graded one
-step lower (VUS_CANCER_GENE, or ONCOGENIC_MODERATE when COSMIC-recurrent). The penultimate-exon case uses the Ensembl
+gene activation rarely works by truncation. Stop-loss variants lengthen the protein and are not treated as null.
+A nonsense or frameshift variant in the last exon, or in the last 50 nucleotides of the penultimate exon, of a
+multi-exon transcript escapes nonsense-mediated decay. Following the ClinGen PVS1 decision tree it keeps full strength
+when at least 10% of the protein is lost (for example APC truncations, which lie in its last exon), and is graded one
+step lower (VUS_CANCER_GENE, or ONCOGENIC_MODERATE when COSMIC-recurrent) when less than 10% is lost. The share lost
+comes from the CDS position and length that VEP reports (`--total_length`); the penultimate-exon case uses the Ensembl
 VEP `NMD` plugin, which needs no data files: put `NMD.pm` in `vep_plugins_dir`; without it only the last exon is checked.
 Variants without coding or splice-site impact and without other evidence are labelled LOW_IMPACT: they were not assessed
 and are not benign calls. LIKELY_BENIGN and BENIGN_OR_LIKELY need evidence (population frequency or ClinVar).
@@ -716,7 +722,7 @@ optional steps appear only when the step runs.
 <outdir>/
 |-- 00_manifest/<analysis>/            preflight_references.txt (DNA arms), run_manifest.tsv (write_manifest)
 |-- 01_mapping/rna_fusion/
-|   |-- star/                          <S>.Log.final.out, .SJ.out.tab, .ReadsPerGene.out.tab, .Chimeric.out.junction
+|   |-- star/                          <S>.Log.final.out, .SJ.out.tab, .ReadsPerGene.out.tab
 |   |-- salmon/                        <S>/quant.sf, Salmon logs and library type (salmon_transcripts)
 |-- 02_markdup/                        <S>_dup_metrics.json (markdup), <S>_dup_metrics.txt (umi_markdup),
 |                                      <S>_family_sizes.txt (umi_consensus)
@@ -924,7 +930,7 @@ EOF
 cat > Dockerfile <<'EOF'
 FROM condaforge/mambaforge:latest
 RUN mamba create -y -n varscan -c conda-forge -c bioconda \
-    varscan=2.4.6 samtools=1.23.1 bcftools=1.23.1 \
+    varscan=2.4.6 bam-readcount=1.0.1 samtools=1.23.1 bcftools=1.23.1 \
     && mamba clean -afy
 ENV PATH="/opt/conda/envs/varscan/bin:${PATH}"
 ENV LC_ALL=C.UTF-8 LANG=C.UTF-8
@@ -1090,10 +1096,13 @@ K=$R/capture/$ID
 #### 4.1 Clean, sorted target and bait BEDs [Generate]
 
 Vendor BEDs start with `track`/`browser` lines; the clean copies are used everywhere else (`interval_bed` is
-`<KIT>_targets.bed`).
+`<KIT>_targets.bed`). BEDs are kept in **reference order** (chr1, chr2, … chr22, chrX), not alphabetical order
+(chr1, chr10, chr2 …): GATK steps through intervals in reference order, and its `-L` intersection (contamination
+pileup) silently loses chr2–chr9 of an alphabetically sorted BED. `ref_sort` is used for every BED below.
 
 ```bash
-clean_bed() { awk 'BEGIN{OFS="\t"} !/^#/ && !/^track/ && !/^browser/ && NF>=3 {print $1,$2,$3}' "$1" | LC_ALL=C sort -k1,1 -k2,2n > "$2"; }
+ref_sort() { awk 'BEGIN{OFS="\t"} NR==FNR{r[$1]=NR; next} ($1 in r){print r[$1], $0}' $REF.fai - | sort -k1,1n -k3,3n | cut -f2-; }
+clean_bed() { awk 'BEGIN{OFS="\t"} !/^#/ && !/^track/ && !/^browser/ && NF>=3 {print $1,$2,$3}' "$1" | ref_sort > "$2"; }
 clean_bed $K/$REGIONS $K/${ID}_targets.bed
 clean_bed $K/$PROBES  $K/${ID}_baits.bed
 head -3 $K/${ID}_targets.bed
@@ -1123,7 +1132,7 @@ Built from the somatic shards, so all callers see the same territory.
 
 ```bash
 grep -hv '^@' $K/${ID}_scatter_24_pad100/*.interval_list \
-  | awk 'BEGIN{OFS="\t"} {print $1, $2-1, $3}' | LC_ALL=C sort -k1,1 -k2,2n \
+  | awk 'BEGIN{OFS="\t"} {print $1, $2-1, $3}' | ref_sort \
   | awk 'BEGIN{OFS="\t"} {if($1==c && $2<=e){if($3>e)e=$3} else {if(c!="")print c,s,e; c=$1;s=$2;e=$3}} END{if(c!="")print c,s,e}' \
   > $K/${ID}_targets_pad100.bed
 $BCF bash -c "bgzip -f $K/${ID}_targets_pad100.bed && tabix -f -p bed $K/${ID}_targets_pad100.bed.gz"
@@ -1172,7 +1181,6 @@ scatter_intervals:  ${projectDir}/../references/capture/S31285117/S31285117_scat
 germline_resource:  ${projectDir}/../references/gatk/af-only-gnomad.hg38.vcf.gz
 lsf_queue_short:    short
 lsf_queue_medium:   medium
-lsf_queue_high:     long
 lsf_queue_long:     long
 lsf_project:        null
 ```
@@ -1251,7 +1259,7 @@ zcat $GTF | awk -F'\t' '$3=="gene" && $1 ~ /^([0-9]+|X|Y|MT)$/ {
     if (match($9, /gene_name "[^"]+"/)) sym=substr($9,RSTART+11,RLENGTH-12)
     if (sym=="") sym=id
     printf "%s\t%d\t%d\t%s\t%s\n", chr, $4-1, $5, sym, id }' \
-  | LC_ALL=C sort -k1,1 -k2,2n > $R/annotation/ensembl115_genes.bed
+  | ref_sort > $R/annotation/ensembl115_genes.bed
 
 # merge overlapping intervals of a sorted BED
 merge3() { awk 'BEGIN{OFS="\t"} {if($1==c && $2<=e){if($3>e)e=$3} else {if(c!="")print c,s,e; c=$1;s=$2;e=$3}} END{if(c!="")print c,s,e}'; }
@@ -1259,7 +1267,7 @@ merge3() { awk 'BEGIN{OFS="\t"} {if($1==c && $2<=e){if($3>e)e=$3} else {if(c!=""
 # tmb_coding_bed: MANE Select coding exons, merged
 zcat $GTF | awk -F'\t' 'BEGIN{OFS="\t"} $3=="CDS" && $9 ~ /tag "MANE_Select"/ {
     c=$1; if (c=="MT") c="M"; if (c !~ /^([0-9]+|X|Y|M)$/) next
-    print "chr" c, $4-1, $5 }' | LC_ALL=C sort -k1,1 -k2,2n | merge3 > $R/annotation/ensembl115_MANE_CDS.bed
+    print "chr" c, $4-1, $5 }' | ref_sort | merge3 > $R/annotation/ensembl115_MANE_CDS.bed
 
 # germline_report_genes: your own list, one symbol per line
 cat > $R/annotation/reportable_genes.txt <<'EOF'
@@ -1292,7 +1300,7 @@ zcat $GTF | awk -F'\t' -v list=$R/annotation/reportable_genes.txt 'BEGIN{OFS="\t
   $3=="CDS" && $9 ~ /tag "MANE_Select"/ && match($9, /gene_name "[^"]+"/) {
     g=substr($9,RSTART+11,RLENGTH-12); c=$1; if (c=="MT") c="M"
     if (c ~ /^([0-9]+|X|Y|M)$/ && (toupper(g) in G)) print "chr" c, $4-1, $5, g }' \
-  | LC_ALL=C sort -k1,1 -k2,2n -u > $R/annotation/ensembl115_reportable_genes_MANE_CDS.bed
+  | ref_sort | uniq > $R/annotation/ensembl115_reportable_genes_MANE_CDS.bed
 ```
 
 #### 6.3 Chromosome-arm BED [Download + Generate]
@@ -1306,7 +1314,7 @@ zcat $R/downloads/cytoBand.hg38.txt.gz | awk -F'\t' 'BEGIN{OFS="\t"}
   END { for (k in s) { split(k,a,SUBSEP); arm=substr(a[1],4) a[2]
           if (arm ~ /^(13|14|15|21|22)p$/) continue      # acrocentric p arms: no assembled sequence
           print a[1], s[k], e[k], arm } }' \
-  | LC_ALL=C sort -k1,1 -k2,2n > $R/annotation/GRCh38_arms.bed
+  | ref_sort > $R/annotation/GRCh38_arms.bed
 ```
 
 ---

@@ -118,7 +118,7 @@ else
     AF_NAME="${AF_FIELD}"; AF_FMT='.'
 fi
 
-# Exon number (n/N), CDS position and NMD flag (kept as columns of the extraction; not used in the class).
+# Exon number (n/N), CDS position (start/length) and NMD flag for the NMD-escape rule on truncating variants.
 if grep -qx "EXON" <<< "$fields"; then EXON_FMT='\t%EXON'; else EXON_FMT='\t.'; fi
 if grep -qx "CDS_position" <<< "$fields"; then EXON_FMT="${EXON_FMT}\t%CDS_position"; else EXON_FMT="${EXON_FMT}\t."; fi
 if grep -qx "NMD" <<< "$fields"; then EXON_FMT="${EXON_FMT}\t%NMD"; else EXON_FMT="${EXON_FMT}\t."; fi
