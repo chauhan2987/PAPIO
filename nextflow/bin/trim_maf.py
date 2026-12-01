@@ -5,7 +5,7 @@
 #          Called by the PAPIO process VCF2MAF; moved from an inline heredoc.
 # Usage  : trim_maf.py <out.maf> <germline|somatic> <patient_id>   (reads full.maf)
 #          Tumor_Sample_Barcode / Matched_Norm_Sample_Barcode = sample IDs (germline: the sample in
-#          both); Patient_ID groups the samples of one patient (several tumours, DNA and RNA).
+#          both); Patient_ID groups the samples of one patient (several tumors, DNA and RNA).
 #------------------------------------------------------------------------------
 import csv, sys
 if len(sys.argv) != 4 or sys.argv[2] not in ("germline", "somatic"):

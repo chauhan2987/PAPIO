@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 nextflow.enable.dsl = 2
 
-// Shared JVM-options helper (single source of truth in utils).
+// Shared JVM-options helper (utils.nf).
 include { gatkJavaOpts; pubDir } from './utils'
 
 // ============================================================
@@ -1106,9 +1106,9 @@ process OPTITYPE {
 //    [3] CNV         (AnnotSV, gCNV segments)
 //    [4] ROH         (bcftools roh region records)
 //
-//  Keyed on sample_id (germline is per-sample; no tumor/normal pairing).
-//  Every section is defensive: missing/empty inputs yield a "(no ...)"
-//  placeholder instead of failing, so partial runs still report.
+//  Keyed on sample_id (germline is per-sample; no tumor-normal pairing).
+//  A missing or empty input gives a "(no ...)" line instead of an error,
+//  so partial runs still report.
 // ============================================================
 
 process CONSOLIDATE_GERMLINE_REPORT {

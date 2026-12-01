@@ -24,11 +24,10 @@ def split_pair(line):
         parts = parts[0].split('-')
     return parts
 
-# CGC gene -> role (col layout matches the DNA CLASSIFY_VARIANTS usage:
-# col1=symbol, col15=role_in_cancer). Robust to header presence.
+# CGC gene -> role, as in the DNA CLASSIFY_VARIANTS step. Columns are found by header
+# name (GENE_SYMBOL, ROLE_IN_CANCER), since CGC layouts differ between releases.
 role = {}
 if CGC_PATH != "NONE":
-    # Columns located by HEADER NAME (CGC layouts differ between releases).
     with open(CGC_PATH) as fh:
         lines = [l.rstrip("\n").split("\t") for l in fh if l.strip()]
     if lines:
@@ -123,14 +122,14 @@ for line in rows[1:]:
     ig_artifact = ig_hla and (hla or not partner_cgc)
     # Reading frame (Arriba): an oncogenic fusion with an activated partner (kinase, transcription
     # factor) needs the 3' partner's coding sequence in frame. An out-of-frame or premature-stop
-    # product only fits loss of function, i.e. a tumour-suppressor partner. '.' = unknown or
+    # product only fits loss of function, i.e. a tumor-suppressor partner. '.' = unknown or
     # non-coding breakpoint (promoter swap, UTR): not judged.
     frame = col(f, "ReadingFrame", ".") or "."
     out_of_frame = frame in ("out-of-frame", "stop-codon")
     tsg_partner = "TSG" in r5.upper() or "TSG" in r3.upper()
 
     # tiering (computational; for pathologist review - not a final AMP/CAP tier)
-    # A catalogued pair needs real support: multi-caller consensus, OR a single-caller
+    # A cataloged pair needs real support: multi-caller consensus, OR a single-caller
     # known rescue with >= MIN_KNOWN reads AND FusionInspector confirmation when FI ran
     # (1-read single-caller hits are typical of index hopping / cross-sample bleed).
     try:

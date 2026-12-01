@@ -271,8 +271,7 @@ process ALIGN_DNA_UMI {
         --platform ILLUMINA \\
         --output ./chunk_unmapped.bam
 
-    # STEP 2: Stream through bwa-mem2 -> ZipperBams -> samtools sort
-    # This guarantees the file saved to disk is 100% coordinate sorted with valid headers.
+    # STEP 2: bwa-mem2 -> ZipperBams (restores the UMI tags and mate fields) -> coordinate sort
     samtools fastq ./chunk_unmapped.bam \\
     | bwa-mem2 mem -t ${bwa_threads} -p -K 100000000 -Y ${ref_fasta} - \\
     | fgbio --tmp-dir "\${tmp_dir}" --compression 0 -Xmx${zipper_heap}g ZipperBams \\
@@ -280,7 +279,7 @@ process ALIGN_DNA_UMI {
         --ref ${ref_fasta} \\
     | samtools sort -@ 2 -m ${sort_mem_mb}M -T "\${tmp_dir}"/sam_sort_tmp -o ${meta.uid}.umi.mapped.bam -
 
-    # Clean up intermediate unmapped data
+    # remove the intermediate unmapped BAM
     rm -f ./chunk_unmapped.bam
     rm -rf "\${tmp_dir}"
     """
@@ -766,7 +765,7 @@ process VERIFYBAMID2 {
 //  somalier extract fingerprints each BAM/CRAM at known sites;
 //  somalier relate then checks that tumor and normal from the same
 //  patient_id actually match (relatedness ~1) and flags swaps/mislabels.
-//  Critical for cohorts of many tumor/normal pairs.
+//  Run for every cohort with tumor-normal pairs.
 // ============================================================
 
 process SOMALIER_EXTRACT {
@@ -880,7 +879,7 @@ process CHECK_SAMPLE_SWAPS {
     script:
     def min_rel   = params.somalier_min_relatedness ?: 0.90   // same-patient pairs should exceed this
     def max_unrel = params.somalier_max_unrelated   ?: 0.20   // unrelated pairs should stay below this
-    // Same person => opposite homozygotes (IBS0) ~0 even with tumour LOH (LOH turns het->hom,
+    // Same person => opposite homozygotes (IBS0) ~0 even with tumor LOH (LOH turns het->hom,
     // never hom->opposite hom). Low relatedness with IBS0 fraction <= this is LOH, not a swap.
     def max_ibs0  = (params.somalier_max_ibs0_frac != null) ? params.somalier_max_ibs0_frac : 0.02
     def analysis  = params.analysis ?: 'germline'
@@ -923,7 +922,7 @@ process QC_GATE {
 
     script:
     // Coverage floor by assay x sample type. WES: qc_min_mean_coverage for both types unless
-    // qc_min_mean_coverage_normal is set. WGS: separate tumour / normal floors.
+    // qc_min_mean_coverage_normal is set. WGS: separate tumor / normal floors.
     def is_normal     = (meta.type == 'DN')
     def min_cov       = (meta.assay == 'wgs')
         ? (is_normal ? (params.qc_wgs_min_mean_coverage_normal ?: 30) : (params.qc_wgs_min_mean_coverage_tumor ?: 60))
@@ -932,7 +931,7 @@ process QC_GATE {
     def max_contam    = params.qc_max_contamination   ?: 0.03
     def min_breadth   = params.qc_min_pct_target_30x  ?: 0.90
     def min_breadth20 = params.qc_min_pct_target_20x  ?: 0.90
-    // Breadth gate by role: tumours at 30x; normals / germline samples (WES floor 50x mean) at
+    // Breadth gate by role: tumors at 30x; normals / germline samples (WES floor 50x mean) at
     // 20x, the usual germline exome breadth metric. The other breadth row is reported as INFO.
     def gate20        = is_normal
     def min_ontarget  = params.qc_min_on_target       ?: 0.50
@@ -1257,7 +1256,7 @@ process MUTATIONAL_SIGNATURES {
 // ============================================================
 //  STAGE 5 variant_calling: CNVKIT - copy number - CNVkit
 //
-//  Tumour vs the matched normal (or the CNVkit panel of normals when cnvkit_pon is set).
+//  Tumor vs the matched normal (or the CNVkit panel of normals when cnvkit_pon is set).
 // ============================================================
 
 process CNVKIT {
@@ -1297,10 +1296,11 @@ process CNVKIT {
 // ============================================================
 //  STAGE 5 variant_calling: CNVKIT_CALL - CNVkit integer copy number (purity from Sequenza when available)
 //
-//  -m clonal + --purity rescales log2 for tumour content before integer CN.
+//  -m clonal + --purity rescales log2 for tumor content before integer CN.
 //  Without Sequenza: CNVkit default thresholds (as before). Sex passed when known.
-//  Limitation: CNVkit centres log2 on the genome median, i.e. assumes the
-//  median is diploid; for near-triploid/tetraploid tumours Sequenza CN is primary.
+//  Limitation: CNVkit log2 ratios are relative to the sample's average coverage, and
+//  call reads log2 0 as 2 copies (--ploidy 2). In a near-triploid/tetraploid tumor the
+//  average is not 2 copies, so Sequenza copy number is primary there.
 // ============================================================
 
 process CNVKIT_CALL {
@@ -1339,7 +1339,7 @@ process MSISENSOR_PRO {
 
     input:
     // normal_bam/bai carried IN the tuple; pass [] (empty) for tumor-only.
-    tuple val(meta), path(tumour_bam), path(tumour_bai)
+    tuple val(meta), path(tumor_bam), path(tumor_bai)
     path(normal_bam)
     path(normal_bai)
     path  msisensor_list   // scan list (paired) OR baseline dir (tumor-only)
@@ -1357,7 +1357,7 @@ process MSISENSOR_PRO {
         """
         set -euo pipefail
         msisensor-pro msi -d ${msisensor_list} \\
-            -t ${tumour_bam} -n ${normal_bam} ${region_flag} \\
+            -t ${tumor_bam} -n ${normal_bam} ${region_flag} \\
             -o ${meta.sample_id}_msi -b ${task.cpus} -c ${min_cov}
         """
     } else {
@@ -1365,7 +1365,7 @@ process MSISENSOR_PRO {
         """
         set -euo pipefail
         msisensor-pro pro -d ${msisensor_list} \\
-            -t ${tumour_bam} ${region_flag} \\
+            -t ${tumor_bam} ${region_flag} \\
             -o ${meta.sample_id}_msi -b ${task.cpus} -c ${min_cov}
         """
     }
@@ -1425,7 +1425,7 @@ process CLASSIFY_MSI {
 
     script:
     // Paired 'msi' mode = MSIsensor score (% unstable sites): >= high MSI-H, < low MSS, in
-    // between MSI-INDETERMINATE (Middha et al. 2017; Niu et al. 2014). Tumour-only 'pro'
+    // between MSI-INDETERMINATE (Middha et al. 2017; Niu et al. 2014). Tumor-only 'pro'
     // mode = msisensor-pro score, one cut-off (developers recommend >= 20%).
     def tumor_only = (params.analysis == 'tumor_only')
     def cut_high   = tumor_only ? params.msi_cutoff_tumor_only : params.msi_cutoff_paired_high
@@ -1533,7 +1533,7 @@ process ANNOTATE_VCF {
 //  Counts PASS nonsynonymous-coding somatic variants (VEP PICK consequence; worst
 //  consequence when the VCF has no PICK flag, via bcftools +split-vep) and divides by the non-overlapping
 //  covered megabases of the capture territory. Matched-normal calling has
-//  already removed germline (the gold-standard TMB method). Cutoff default
+//  already removed germline variants. Cutoff default
 //  10 mut/Mb (FDA/KEYNOTE-158). Splice inclusion optional.
 // ============================================================
 
@@ -1546,7 +1546,7 @@ process COMPUTE_TMB {
 
     input:
     tuple val(meta), path(annotated_vcf), path(annotated_tbi),
-          path(tumor_depth,  stageAs: 'depth_tumor/*'),     // mosdepth quantized BED of the tumour, or []
+          path(tumor_depth,  stageAs: 'depth_tumor/*'),     // mosdepth quantized BED of the tumor, or []
           path(normal_depth, stageAs: 'depth_normal/*')     // ... of the matched normal, or []
     path  interval_bed
     path  coding_bed, stageAs: 'coding_bed/*'   // params.tmb_coding_bed (CDS BED) or [] -> capture-only territory
@@ -1560,7 +1560,7 @@ process COMPUTE_TMB {
     def incl_splice = params.tmb_include_splice ?: false
     def coding_arg  = coding_bed ? "--coding ${coding_bed}" : ''
     def capture_arg = interval_bed ? "--capture ${interval_bed}" : ''    // optional for WGS
-    // callable territory: tumour depth >= filter_min_tumor_dp and normal depth >= tmb_min_normal_dp
+    // callable territory: tumor depth >= filter_min_tumor_dp and normal depth >= tmb_min_normal_dp
     def min_t_dp    = (params.filter_min_tumor_dp != null) ? params.filter_min_tumor_dp : 20
     def min_n_dp    = (params.tmb_min_normal_dp   != null) ? params.tmb_min_normal_dp   : 10
     def depth_args  = (tumor_depth && normal_depth)

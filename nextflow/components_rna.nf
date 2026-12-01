@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 nextflow.enable.dsl = 2
 
-// Shared JVM-options helper (single source of truth in utils), same import
+// Shared JVM-options helper (utils.nf), same import
 // idiom as components_common / _somatic / _germline.
 include { gatkJavaOpts; pubDir; rnaStrandedness } from './utils'
 
@@ -247,11 +247,11 @@ process ARRIBA {
     path  "${meta.sample_id}_arriba_fusions.discarded.tsv",                  emit: discarded
 
     script:
-    def bl_flag  = arriba_blacklist       ? "-b ${arriba_blacklist}"       : '-f blacklist'   // -f blacklist disables only if truly absent
+    def bl_flag  = arriba_blacklist       ? "-b ${arriba_blacklist}"       : '-f blacklist'   // no blacklist file: disable the blacklist filter
     def kf_flag  = arriba_known_fusions   ? "-k ${arriba_known_fusions}"    : ''
     def pd_flag  = arriba_protein_domains ? "-p ${arriba_protein_domains}"  : ''
     // Arriba's -s accepts ONLY: auto | yes | no | reverse. Translate common
-    // library-prep terms; default to 'auto' (robust) for anything unrecognised.
+    // library-prep terms; default to 'auto' for anything unrecognized.
     def strand   = rnaStrandedness()
     def strand_map = [ 'auto':'auto', 'unstranded':'no', 'no':'no',
                        'forward':'yes', 'yes':'yes', 'fr':'yes', 'fr-secondstrand':'yes',
@@ -332,8 +332,8 @@ process STARFUSION {
 //
 //  Runs its own aligners on the raw FASTQs with a curated DB
 //  (params.fusioncatcher_db). Slow (hours) - gate with
-//  params.use_fusioncatcher. Its orthogonal alignment strategy is what makes
-//  the ensemble robust, so keep it on when turnaround allows.
+//  params.use_fusioncatcher. Its own aligners give a third, independent vote, so
+//  keep it on when turnaround allows.
 // ============================================================
 
 process FUSIONCATCHER {
@@ -394,7 +394,7 @@ process FUSIONCATCHER {
 // ============================================================
 //  STAGE 5 variant_calling: FUSION_CONSENSUS - fusion consensus across callers
 //
-//  Normalises the three callers' heterogeneous outputs to a canonical
+//  Normalizes the three callers' heterogeneous outputs to a canonical
 //  (gene5'--gene3') key + chrom:pos breakpoints, tallies caller support, and
 //  emits a consensus verdict:
 //    - PASS_CONSENSUS  : called by >= params.fusion_min_callers callers, OR
@@ -468,9 +468,8 @@ process FILTER_FUSION_CANDIDATES {
 //
 //  Re-aligns reads to the consensus candidate fusion contigs and reports
 //  per-fusion supporting evidence (junction/spanning reads, FFPM), the
-//  strongest orthogonal confirmation short of RT-PCR. Only the PASS_*
-//  candidate list is validated (bounded runtime). Skips gracefully when the
-//  candidate list is empty.
+//  independent read-level confirmation. Only the PASS_* candidate list is
+//  validated (bounded runtime). Skipped when the candidate list is empty.
 // ============================================================
 
 process FUSIONINSPECTOR {

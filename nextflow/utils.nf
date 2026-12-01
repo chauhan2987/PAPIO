@@ -8,7 +8,7 @@ nextflow.enable.dsl = 2
 
 
 // ============================================================
-//  SHARED CONSTANTS  -  single source of truth
+//  SHARED CONSTANTS
 //
 //  main.nf (validation) and the DNA / RNA workflows (execution) import the
 //  stage order from here, so they cannot disagree.
@@ -120,7 +120,7 @@ def pubDir(String stage, boolean analysisAware = false) {
     analysisAware ? "${base}/${analysis}" : base
 }
 // Optional samplesheet column 'sample': distinguishes several samples of one
-// patient and type (multi-region / longitudinal tumours, repeat RNA). Absent or
+// patient and type (multi-region / longitudinal tumors, repeat RNA). Absent or
 // blank -> the classic <patient>_<T|N|R> ID, so existing samplesheets are unchanged.
 // No underscore allowed: the swap check recovers patient_id by stripping the last
 // '_' token of sample_id.
@@ -157,7 +157,7 @@ workflow GENERATE_META_INFO {
         'flowcell', 'run_num', 'lane_num', 'chunk',
         'read1', 'read2'
     ]
-    // DT = tumour DNA, DN = normal DNA
+    // DT = tumor DNA, DN = normal DNA
     def VALID_SAMPLE_TYPES = ['DT', 'DN']
 
     ch_meta = channel.fromPath(samplesheet, checkIfExists: true)

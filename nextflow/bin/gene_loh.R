@@ -18,7 +18,7 @@ seg$chromosome <- nc(seg$chromosome); bed$chr <- nc(bed$chr)   # matching only
 bed$start <- bed$start + 1L
 for (cc in c("CNt","A","B","start.pos","end.pos")) seg[[cc]] <- suppressWarnings(as.numeric(seg[[cc]]))
 
-# Tumour ploidy = length-weighted mean autosomal CNt; expected CN baseline = round(ploidy).
+# Tumor ploidy = length-weighted mean autosomal CNt; expected CN baseline = round(ploidy).
 auto_re <- "^([1-9]|1[0-9]|2[0-2])$"
 seglen  <- seg$end.pos - seg$start.pos + 1
 ok      <- grepl(auto_re, seg$chromosome) & !is.na(seg$CNt)
@@ -37,7 +37,7 @@ for (i in seq_len(nrow(bed))) {
 out <- data.frame(Gene_ID=bed$gene_id, Hugo_Symbol=bed$gene, Chromosome=bed$chr_out, Start=bed$start, End=bed$end,
                   Total_CN=rc, Major_Allele=ra, Minor_Allele=rb, stringsAsFactors=FALSE)
 out$LOH_Status <- mapply(clf, out$Total_CN, out$Minor_Allele)
-# CN-neutral relative to tumour ploidy (not CN==2): a tetraploid A=4,B=0 is CN-neutral LOH.
+# CN-neutral relative to tumor ploidy (not CN==2): a tetraploid A=4,B=0 is CN-neutral LOH.
 out$LOH_Detail <- ifelse(out$LOH_Status != "LOH", out$LOH_Status,
                    ifelse(out$Total_CN == base, "CN_neutral_LOH",
                    ifelse(out$Total_CN <  base, "LOH_with_loss", "LOH_with_gain")))
@@ -63,7 +63,7 @@ floh <- if (sum(seglen[okb]) > 0) sum(seglen[okb & seg$B == 0 & seg$CNt > 0]) / 
 cp <- tryCatch(read.delim(args[9], sep="\t", header=TRUE), error=function(e) NULL)
 s_cell <- if (!is.null(cp) && nrow(cp) >= 2 && "cellularity" %in% colnames(cp)) cp$cellularity[2] else NA
 s_ploi <- if (!is.null(cp) && nrow(cp) >= 2 && "ploidy.estimate" %in% colnames(cp)) cp$ploidy.estimate[2] else NA
-summ <- data.frame(metric = c("sample_id","tumour_ploidy_weighted","cn_baseline","autosomal_bp_assessed",
+summ <- data.frame(metric = c("sample_id","tumor_ploidy_weighted","cn_baseline","autosomal_bp_assessed",
                               "fraction_genome_altered","fraction_genome_loh",
                               "sequenza_cellularity","sequenza_ploidy_estimate"),
                    value  = c(args[4], round(ploidy, 3), base, format(L, scientific=FALSE), round(fga, 4), round(floh, 4),

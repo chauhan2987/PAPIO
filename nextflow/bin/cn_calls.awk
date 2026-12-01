@@ -9,7 +9,7 @@ BEGIN { FS = OFS = "\t" }
 function isauto(c) { return c ~ /^(chr)?([1-9]|1[0-9]|2[0-2])$/ }
 function isx(c)    { return c ~ /^(chr)?X$/ }
 function isy(c)    { return c ~ /^(chr)?Y$/ }
-# pass 1 (sequenza only): tumour ploidy = length-weighted mean autosomal CNt
+# pass 1 (sequenza only): tumor ploidy = length-weighted mean autosomal CNt
 NR == FNR && src == "sequenza" {
     if (FNR == 1) { for (i = 1; i <= NF; i++) h[$i] = i; next }
     cn = $(h["CNt"]); if (cn == "" || cn == "NA") next
@@ -20,8 +20,8 @@ FNR == 1 {
     for (i = 1; i <= NF; i++) h[$i] = i
     if (src == "sequenza") { ploidy = (sl > 0) ? sw / sl : 2; base = int(ploidy + 0.5)
                              cc = "chromosome"; sc = "start.pos"; ec = "end.pos"; nc = "CNt"
-                             note = (sl > 0) ? sprintf("tumour_ploidy=%.2f (length-weighted mean autosomal CNt)", ploidy) \
-                                             : "tumour_ploidy=NA (no autosomal CNt; baseline 2 assumed)" }
+                             note = (sl > 0) ? sprintf("tumor_ploidy=%.2f (length-weighted mean autosomal CNt)", ploidy) \
+                                             : "tumor_ploidy=NA (no autosomal CNt; baseline 2 assumed)" }
     else                   { base = 2; cc = "chromosome"; sc = "start"; ec = "end"; nc = "cn"
                              note = "NOT purity/ploidy-adjusted" }
     printf "## cn_source=%s  %s  autosomal_baseline=%d  sex=%s  amp_min_cn=%s\n", src, note, base, sexlab, (ampmin == "" ? "unset" : ampmin)

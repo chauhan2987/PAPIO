@@ -48,7 +48,7 @@ has_rows() { [ -s "$1" ] && awk 'NR > 1 { f = 1; exit } END { exit !f }' "$1"; }
 printf '\n## [1] SOMATIC SNV/INDEL  (07_classification; PASS calls only)\n' >> $REPORT
 if [ -s class.tsv ]; then grep -v '^#' class.tsv >> $REPORT; else echo "(no classification output)" >> $REPORT; fi
 
-# CN calls relative to the EXPECTED copy number: autosomes = tumour ploidy baseline,
+# CN calls relative to the EXPECTED copy number: autosomes = tumor ploidy baseline,
 # chrX/chrY sex-aware (male X/Y = baseline/2; female Y skipped; unknown sex -> X/Y skipped).
 # Source: Sequenza (purity/ploidy-fitted) when present, else CNVkit (NOT purity-adjusted).
 if has_rows seq_segments.txt; then
@@ -87,7 +87,7 @@ if [ -s msi_summary ]; then cat msi_summary >> $REPORT; else echo "(no MSI outpu
 printf '\n## [6] TMB\n' >> $REPORT
 if [ -s tmb.txt ]; then cat tmb.txt >> $REPORT; else echo "(no TMB output)" >> $REPORT; fi
 
-printf '\n## [7] TUMOUR CROSS-SAMPLE CONTAMINATION  (GATK CalculateContamination; threshold %s)\n' "${MAX_CONTAM}" >> $REPORT
+printf '\n## [7] TUMOR CROSS-SAMPLE CONTAMINATION  (GATK CalculateContamination; threshold %s)\n' "${MAX_CONTAM}" >> $REPORT
 if has_rows contamination.table; then
     awk -F'\t' -v max="${MAX_CONTAM}" 'NR == 1 { next }
         { printf "sample\t%s\ncontamination\t%s\nerror\t%s\nstatus\t%s\n", $1, $2, $3, ($2 + 0 > max + 0 ? "WARN" : "PASS") }' \

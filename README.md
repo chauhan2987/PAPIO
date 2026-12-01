@@ -209,7 +209,7 @@ its own `lane_num`/`chunk`, otherwise the run stops with an error.
 
 Sample names are `<patient_id>_T`, `<patient_id>_N` and `<patient_id>_R`, or `<patient_id>_<sample>` when `sample` is
 filled. In the somatic arm every tumor of a patient is paired with that patient's normal, so each patient needs exactly
-one normal (DN) sample; reports of a labelled tumor are named after its sample ID.
+one normal (DN) sample; reports of a labeled tumor are named after its sample ID.
 
 Demonstration DNA samplesheet (SEQC2; somatic arm):
 
@@ -340,7 +340,7 @@ use_muse:               true      # SNVs only; needs dbsnp
 use_varscan:            true
 consensus_min_snv_callers:   2    # callers needed for an SNV / an indel (>= 2)
 consensus_min_indel_callers: 2
-consensus_filter_mode:  tag       # tag = keep sub-threshold calls labelled LOWCONSENSUS; remove = drop them
+consensus_filter_mode:  tag       # tag = keep sub-threshold calls labeled LOWCONSENSUS; remove = drop them
 cnvkit_pon:             null      # or ${projectDir}/../references/capture/<KIT>/<KIT>_cnvkit_pon.cnn (same kit)
 msisensor_list:         ${projectDir}/../references/msi/GRCh38.d1.vd1.msisensor.list
 sequenza_gc_wiggle:     ${projectDir}/../references/sequenza/GRCh38.d1.vd1.gc50Base.wig.gz
@@ -436,7 +436,7 @@ nextflow run ${HOME}/genomics_pipeline/nextflow/main.nf -c ${HOME}/genomics_pipe
 - Before the first run, `bash nextflow/scripts/check_installation.sh params_demo.yaml` lists anything missing.
   The pipeline itself also stops at start when a required resource is missing (e.g. `dbsnp`, `hapmap`, `omni`,
   `thousandg_snps` and `mills` for HaplotypeCaller; `dbsnp` for MuSE).
-- `-resume` reuses finished tasks from `work_root`; always add it when rerunning. You can change parameters and
+- `-resume` reuses finished tasks from `work_root`; always add it when re-running. You can change parameters and
   resume: PAPIO lists every changed parameter as a warning. With Nextflow 26.04 (strict parser) steps that already
   finished keep their earlier results; only steps not yet run use the new values, so to recompute a finished step use
   a new `work_root`. `allow_param_change_on_resume: false` stops the run instead. The list is kept per analysis: a
@@ -612,7 +612,7 @@ Calls below the threshold are kept with FILTER `LOWCONSENSUS` (`consensus_filter
 `INFO/CALLERS` and `INFO/NCALLERS` list the supporting callers; in a true consensus `INFO/M2_FILTER` keeps the Mutect2
 filters of a call Mutect2 filtered but the others outvoted, and `INFO/CONS_SOURCE` names the caller whose record is used
 for a call Mutect2 never made. Without Mutect2, and for a single caller other than Mutect2, the VCF has its own layout
-(normal, tumour; `GT:AD:AF:DP`); a single caller's file is `<S>_single_<caller>.vcf.gz`.
+(normal, tumor; `GT:AD:AF:DP`); a single caller's file is `<S>_single_<caller>.vcf.gz`.
 
 | Parameter | Values (default first) | Meaning |
 |---|---|---|
@@ -621,9 +621,9 @@ for a call Mutect2 never made. Without Mutect2, and for a single caller other th
 | `consensus_backbone` | `mutect2` \| `union` | `mutect2`: vote on Mutect2 PASS calls; `union`: vote on every caller's calls |
 | `use_mutect2`, `use_strelka2`, `use_muse`, `use_varscan` | `true` \| `false` | Caller votes (`somatic_consensus: true` only); `false`: it does not run. MuSE needs `dbsnp` |
 | `consensus_min_snv_callers`, `consensus_min_indel_callers` | `2` | Callers needed for an SNV / an indel (≥ 2) |
-| `consensus_filter_mode` | `tag` \| `remove` | Calls below the threshold: labelled `LOWCONSENSUS`, or dropped |
+| `consensus_filter_mode` | `tag` \| `remove` | Calls below the threshold: labeled `LOWCONSENSUS`, or dropped |
 | `muse_exclude_tier` | `Tier5` | MuSE tier not counted as a vote |
-| `varscan_fpfilter` | `true` \| `false` | VarScan2 `fpfilter` on the tumour reads (bam-readcount): strand bias, read position, mismatch and mapping quality, read length; failing calls keep their FILTER reason and do not vote |
+| `varscan_fpfilter` | `true` \| `false` | VarScan2 `fpfilter` on the tumor reads (bam-readcount): strand bias, read position, mismatch and mapping quality, read length; failing calls keep their FILTER reason and do not vote |
 
 The run stops at start-up with a message when the settings cannot give a vote: a threshold below 2; Mutect2 with no
 other caller switched on; or `use_mutect2: false` with the Mutect2 backbone or with
@@ -644,7 +644,8 @@ boundary 1, 10, 20, 30, 50, 100). The `territory` row records what was used, wit
 re-entry runs without the metrics stage use the BED territory. A sample with no base at those depths gets TMB NA.
 
 **CNVkit integer copy number.** `CNVKIT_CALL` applies the Sequenza purity (`-m clonal --purity`) only when Sequenza's
-ploidy is 1.6–2.4: CNVkit centres log2 on the median, so rescaling a polyploid tumor would give wrong copy numbers.
+ploidy is 1.6–2.4. CNVkit log2 ratios are relative to the sample's average coverage, and `call` reads log2 0 as 2
+copies; in a polyploid tumor the average is not 2 copies, so rescaling it would give wrong copy numbers.
 Otherwise CNVkit's threshold calling is used. The patient report takes copy number from Sequenza whenever it ran.
 
 **RNA fusion consensus.** Arriba and STAR-Fusion run by default and FusionCatcher on request (`use_fusioncatcher`). A
@@ -656,7 +657,7 @@ calls are REVIEW. Read support is counted per caller and never added across call
 `TotalSupport` is the count of the best-supported caller and `SupportByCaller` lists each caller's count. A PASS_KNOWN
 fusion is tiered KNOWN_ONCOGENIC only with at least `fusion_known_min_reads` supporting reads (default 3) and, when FusionInspector ran, its confirmation; otherwise it is KNOWN_LOW_SUPPORT. A pair is flagged
 as read-through when Arriba calls it one, or when both genes lie on the same strand with the 5′ partner upstream of the
-3′ partner within `fusion_readthrough_kb` (default 200 kb); duplications and inversions between neighbouring genes
+3′ partner within `fusion_readthrough_kb` (default 200 kb); duplications and inversions between neighboring genes
 (FGFR3::TACC3) are not. A consensus fusion with a Cancer Gene Census partner is LIKELY_ONCOGENIC, except when Arriba
 reports the product out of frame or with a premature stop (`ReadingFrame`) and neither partner is a tumor suppressor: an
 activated partner needs its coding sequence in frame, so such a fusion is VUS. An unknown frame ('.', e.g. a
@@ -664,7 +665,7 @@ breakpoint in a UTR, as in promoter swaps) is not judged.
 
 **Oncogenes and tumor suppressors.** Gene roles come from the COSMIC Cancer Gene Census (`CGC_ROLE` column), and the
 somatic rules follow the point system of the ClinGen/CGC/VICC oncogenicity standard (Horak et al., 2022). A null variant
-(nonsense, frameshift, canonical splice site or start loss) in a tumor suppressor is labelled ONCOGENIC_MODERATE, and
+(nonsense, frameshift, canonical splice site or start loss) in a tumor suppressor is labeled ONCOGENIC_MODERATE, and
 ONCOGENIC_STRONG when the same change is seen in at least `cosmic_recurrence_min` COSMIC samples. In an oncogene, a
 missense or in-frame change seen in at least `cosmic_recurrence_min` COSMIC samples is ONCOGENIC_MODERATE, and
 ONCOGENIC_STRONG from `cosmic_strong_min` samples (default 50); null variants in oncogenes are left for review, because
@@ -675,7 +676,7 @@ when at least 10% of the protein is lost (for example APC truncations, which lie
 step lower (VUS_CANCER_GENE, or ONCOGENIC_MODERATE when COSMIC-recurrent) when less than 10% is lost. The share lost
 comes from the CDS position and length that VEP reports (`--total_length`); the penultimate-exon case uses the Ensembl
 VEP `NMD` plugin, which needs no data files: put `NMD.pm` in `vep_plugins_dir`; without it only the last exon is checked.
-Variants without coding or splice-site impact and without other evidence are labelled LOW_IMPACT: they were not assessed
+Variants without coding or splice-site impact and without other evidence are labeled LOW_IMPACT: they were not assessed
 and are not benign calls. LIKELY_BENIGN and BENIGN_OR_LIKELY need evidence (population frequency or ClinVar).
 
 **Population frequency.** With `gnomad_faf_vcf` set, the population frequency used for benign calls is the gnomAD v4.1
@@ -695,7 +696,7 @@ a multi-exon transcript; ClinGen SVI PVS1); these calls are not LOFTEE-filtered 
 
 **VAF and ORIGIN.** The last two columns give the sample's variant allele fraction (from FORMAT/AD) and an origin flag
 that does not change the class. In germline mode, a VAF below `germline_low_vaf` (0.30) is flagged
-POSSIBLE_MOSAIC_OR_CH, because a low-fraction variant in blood DNA may be mosaic or clonal haematopoiesis rather than
+POSSIBLE_MOSAIC_OR_CH, because a low-fraction variant in blood DNA may be mosaic or clonal hematopoiesis rather than
 inherited (TP53 is the usual example); such calls need confirmation before being reported as germline. Sites with fewer than
 `germline_mosaic_min_dp` (20) reads are UNRESOLVED, because a heterozygote can read below 0.30 by chance at low depth. Paired somatic
 calls are flagged SOMATIC.
@@ -780,7 +781,7 @@ optional steps appear only when the step runs.
 |-- 06_annotation/<analysis>/          <S>_vep.vcf.gz, <S>_vep_summary.html; tmb/<S>_tmb.txt (somatic);
 |                                      sv/<S>_<source>_annotsv.tsv (annotsv_dir); <S>_fusions_annotated.tsv (rna_fusion)
 |-- 07_classification/<analysis>/      <S>_preclassification.tsv; maf/<S>.maf;
-|                                      reports/<patient_id>_consolidated.tsv (somatic; a labelled tumor: <S>_consolidated.tsv),
+|                                      reports/<patient_id>_consolidated.tsv (somatic; a labeled tumor: <S>_consolidated.tsv),
 |                                      <S>_germline_consolidated.tsv (germline), <patient_id>_fusion_report.tsv (rna_fusion)
 |-- 0x_multiqc/<analysis>/             MultiQC reports per stage (01_trimming, 02_markdup, 03_metrics, 03_somalier,
 |                                      06_annotation; one report for rna_fusion)
@@ -1359,7 +1360,7 @@ the second downloads the file. File paths are listed at https://cancer.sanger.ac
 
 ```bash
 cd $U
-read -p "COSMIC e-mail: " CE; read -s -p "COSMIC password: " CP; echo
+read -p "COSMIC email: " CE; read -s -p "COSMIC password: " CP; echo
 AUTH=$(printf '%s:%s' "$CE" "$CP" | base64)
 get_cosmic() {   # get_cosmic <path in the COSMIC bucket> <output file>
   link=$(curl -s -H "Authorization: Basic $AUTH" \
@@ -1665,8 +1666,8 @@ $BCF query -f '%FILTER\n' superset.vcf.gz | tr ';' '\n' \
 $BCF view -i 'FILTER~"LowConf"'      superset.vcf.gz -Oz -o lowconf.vcf.gz      && $BCF index -f -t lowconf.vcf.gz
 $BCF view -i 'FILTER~"Unclassified"' superset.vcf.gz -Oz -o unclassified.vcf.gz && $BCF index -f -t unclassified.vcf.gz
 
-$BCF isec -n=2 -w1 truth_somatic.vcf.gz lowconf.vcf.gz      | grep -vc '^#'    # truth sites labelled LowConf
-$BCF isec -n=2 -w1 truth_somatic.vcf.gz unclassified.vcf.gz | grep -vc '^#'    # truth sites labelled Unclassified
+$BCF isec -n=2 -w1 truth_somatic.vcf.gz lowconf.vcf.gz      | grep -vc '^#'    # truth sites labeled LowConf
+$BCF isec -n=2 -w1 truth_somatic.vcf.gz unclassified.vcf.gz | grep -vc '^#'    # truth sites labeled Unclassified
 $BCF isec -C -w1 lowconf.vcf.gz      truth_somatic.vcf.gz -Oz -o lowconf.x.vcf.gz      && mv lowconf.x.vcf.gz lowconf.vcf.gz           && $BCF index -f -t lowconf.vcf.gz
 $BCF isec -C -w1 unclassified.vcf.gz truth_somatic.vcf.gz -Oz -o unclassified.x.vcf.gz && mv unclassified.x.vcf.gz unclassified.vcf.gz && $BCF index -f -t unclassified.vcf.gz
 ```

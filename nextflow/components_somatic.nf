@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 nextflow.enable.dsl = 2
 
-// Shared JVM-options helper (single source of truth in utils).
+// Shared JVM-options helper (utils.nf).
 include { gatkJavaOpts; pubDir; somaticCallSet } from './utils'
 
 // ============================================================
@@ -84,7 +84,7 @@ process STRELKA2 {
 
     input:
     tuple val(meta),
-          path(tumour_bam), path(tumour_bai),
+          path(tumor_bam), path(tumor_bai),
           path(normal_bam), path(normal_bai)
     path  ref_fasta
     path  ref_fai
@@ -112,12 +112,12 @@ process STRELKA2 {
     mkdir -p "\$tmp_dir"
     trap 'rm -rf "\$tmp_dir"' EXIT
 
-    # Strelka (Illumina workflow) expects <bam>.bai; our index is <sample>_markdup.bai.
-    if [ ! -f "${tumour_bam}.bai" ]; then ln -s ${tumour_bai} "${tumour_bam}.bai"; fi
+    # Strelka2 expects <bam>.bai; our index is <sample>_markdup.bai.
+    if [ ! -f "${tumor_bam}.bai" ]; then ln -s ${tumor_bai} "${tumor_bam}.bai"; fi
     if [ ! -f "${normal_bam}.bai" ]; then ln -s ${normal_bai} "${normal_bam}.bai"; fi
 
     configureStrelkaSomaticWorkflow.py \\
-        --tumorBam       ${tumour_bam} \\
+        --tumorBam       ${tumor_bam} \\
         --normalBam      ${normal_bam} \\
         --referenceFasta ${ref_fasta} \\
         ${call_regions} ${indel_cands} ${exome_flag} \\
@@ -141,7 +141,7 @@ process STRELKA2 {
 //  STAGE 5 variant_calling: TAG_STRELKA_AF - Strelka2 AD/AF fields
 //
 //  Inject standard AF/AD FORMAT fields into Strelka2 somatic VCFs.
-//  Strelka does not emit AF/AD natively. Per Strelka's user guide:
+//  Strelka2 does not emit AF/AD natively. Per the Strelka2 user guide:
 //    SNVs:   tier1 ref/alt counts come from FORMAT/{A,C,G,T}U (field matching
 //            REF/ALT base), tier1 = first comma-delimited value.
 //    Indels: tier1 ref/alt counts come from FORMAT/TAR (ref) and FORMAT/TIR (alt).
@@ -209,7 +209,7 @@ process MUSE_CALL {
     tmp_dir=\$(mktemp -d "\${TMPDIR:-/tmp}/${meta.sample_id}_muse_tmp.XXXXXX")
     mkdir -p "\$tmp_dir"
     trap 'rm -rf "\$tmp_dir"' EXIT
-    # MuSE call fits a Markov substitution model per tumor/normal pair and
+    # MuSE call fits a Markov substitution model per tumor-normal pair and
     # writes raw candidate SNV calls with their computed tier scores to a
     # flat intermediate file; MUSE_SUMP applies the population-level cutoff
     # against dbSNP in a separate, much lighter step.
@@ -375,7 +375,7 @@ process VARSCAN {
     done
 
     # False-positive filter (VarScan documentation: somatic -> fpfilter with bam-readcount on the
-    # tumour BAM): strand bias, read position, mismatch quality, mapping/base quality and read
+    # tumor BAM): strand bias, read position, mismatch quality, mapping/base quality and read
     # length of the variant-supporting reads. Failing calls keep their FILTER reason
     # (--keep-failures 1); only PASS somatic calls (SS=2) vote downstream. Read counts are taken
     # for somatic calls only; bam-readcount reports an indel at the base after the VCF anchor, so
@@ -709,7 +709,7 @@ process SEQUENZA {
 
     input:
     tuple val(meta),
-          path(tumour_bam), path(tumour_bai),
+          path(tumor_bam), path(tumor_bai),
           path(normal_bam), path(normal_bai)
     path  ref_fasta
     path  ref_fai
@@ -746,7 +746,7 @@ process SEQUENZA {
     // Cap parallel bam2seqz workers (each holds deep-coverage pileup in memory).
     def slots    = Math.min((task.cpus ?: 4) as Integer, (params.sequenza_parallel ?: 4) as Integer)
     """
-    sequenza.sh --sample ${meta.sample_id} --tumor ${tumour_bam} --normal ${normal_bam} \\
+    sequenza.sh --sample ${meta.sample_id} --tumor ${tumor_bam} --normal ${normal_bam} \\
         --fasta ${ref_fasta} --fai ${ref_fai} --gc-wiggle ${sequenza_gc_wiggle} --parallel ${slots} \\
         --window ${window} --gamma ${gamma} --kmin ${kmin} --female ${female_flag} \\
         --female-min-xratio ${sex_fmin} --male-max-xratio ${sex_mmax} \\
@@ -798,7 +798,7 @@ process CONSOLIDATE_PATIENT_REPORT {
     publishDir { "${pubDir('classification', true)}/reports" }, mode: 'copy'
 
     input:
-    // patient_id = report name: the patient for a single tumour, the tumour sample_id when a
+    // patient_id = report name: the patient for a single tumor, the tumor sample_id when a
     // patient has several (samplesheet 'sample' column) so reports never overwrite each other.
     tuple val(patient_id), val(sample_id), val(sex),
         path(classification, stageAs: 'class.tsv'),

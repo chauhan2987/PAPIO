@@ -73,7 +73,7 @@ awk -F'\t' -v ca="$ca" -v cb="$cb" -v cr="$cr" -v ci0="${ci0:-0}" -v cn="${cn:-0
         if (germ == "true") {
             print "# possible_duplicates=" dup "  (relatedness>" dupmin " between distinct sample IDs)" > "/dev/stderr"
         } else {
-            print "# REVIEW_LOW_RELATEDNESS_IBS0_OK = IBS0~0: tumour LOH in one person, OR a parent-child pair (also IBS0~0) - confirm identity"
+            print "# REVIEW_LOW_RELATEDNESS_IBS0_OK = IBS0~0: tumor LOH in one person, OR a parent-child pair (also IBS0~0) - confirm identity"
             print "# same_patient_swaps=" swap "  loh_compatible_reviews=" review "  unexpected_relatedness_pairs=" contam \
                   "  (min_rel=" minrel ", max_unrel=" maxunrel ")" > "/dev/stderr"
         }

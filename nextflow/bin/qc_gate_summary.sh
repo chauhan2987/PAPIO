@@ -20,7 +20,7 @@ sample_row() {
         { val[$1] = $2; flg[$1] = $4 }
         END {
             ## WARN if any metric warns; else UNKNOWN if a metric every sample has (coverage,
-            ## mapping rate) could not be read; contamination is UNKNOWN by design for tumours
+            ## mapping rate) could not be read; contamination is UNKNOWN by design for tumors
             n = split(metrics, m, " "); warn = 0; unk = 0; line = sid
             for (i = 1; i <= n; i++) {
                 v = (m[i] in val && val[m[i]] != "") ? val[m[i]] : "NA"

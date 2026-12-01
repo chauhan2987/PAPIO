@@ -33,7 +33,7 @@ include { MANIFEST_ROW                } from './components_common'
 include { WRITE_MANIFEST              } from './components_common'
 include { EVIDENCE_BAM                } from './components_common'
 //  --------------- multistage processes ----------------------
-// Reused, assay-agnostic processes from the DNA arm (single source of truth).
+// Assay-independent processes shared with the DNA arm.
 include { MULTIQC                     } from './components_common'
 include { CRAM_CONVERT                } from './components_common'
 include { SAMTOOLS_STATS              } from './components_common'
@@ -96,7 +96,7 @@ workflow RNA_WORKFLOW {
         .map { uid, n -> if (n.size() > 1) error "RNA samplesheet has ${n.size()} rows for ${uid} (same sample, lane_num and chunk)"; uid }
     // All rows of one sample must agree on sample-level fields (a sample is aligned once,
     // from its first row's meta: a mixed single/paired-end sample would lose its R2 mates, and
-    // unlabelled RN + RT rows of one patient would be merged into one <patient>_R library).
+    // unlabeled RN + RT rows of one patient would be merged into one <patient>_R library).
     ch_manifest
         .map { meta, _reads -> tuple(meta.sample_id, [patient: meta.patient_id, type: meta.type, single_end: meta.single_end]) }
         .unique()

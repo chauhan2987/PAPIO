@@ -23,7 +23,7 @@ REPORT="${PATIENT}_fusion_report.tsv"
     printf '\n## [1] CALLING SUMMARY\n'
     if [ -s "$STATS" ]; then cat "$STATS"; else echo "(no stats)"; fi
 
-    printf '\n## [2] PRIORITISED FUSIONS (KNOWN_ONCOGENIC / LIKELY_ONCOGENIC first)\n'
+    printf '\n## [2] PRIORITIZED FUSIONS (KNOWN_ONCOGENIC / LIKELY_ONCOGENIC first)\n'
     if [ -s "$ANNOT" ]; then
         grep -E '^FusionName' "$ANNOT" || true
         grep -E 'KNOWN_ONCOGENIC|LIKELY_ONCOGENIC' "$ANNOT" || true

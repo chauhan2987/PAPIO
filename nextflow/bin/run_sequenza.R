@@ -10,7 +10,7 @@ suppressMessages(library(iotools))
 
 # sequenza 3.0.0 calls chunk.apply(parallel=) in four internal functions;
 # iotools >=0.3 renamed that argument to CH.PARALLEL. Patch all four in
-# sequenza's own namespace. Verified: complete set, all patch cleanly.
+# sequenza's own namespace.
 # No-op if iotools is old (still has 'parallel').
 if ("CH.PARALLEL" %in% names(formals(iotools::chunk.apply))) {
     .targets <- c("gc.sample.stats", "read.seqz", "read.seqz.chr", "sequenza.extract")

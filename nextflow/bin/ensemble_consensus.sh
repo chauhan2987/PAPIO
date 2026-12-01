@@ -6,7 +6,7 @@
 #          Backbone mutect2: Mutect2 PASS records carry an N-of-M vote. Backbone union: true N-of-M
 #          vote with Mutect2 as one vote; Mutect2-filtered records outvoted by the others are kept
 #          (FILTER in M2_FILTER) and sites Mutect2 never emitted are added in the Mutect2 layout.
-#          Without --mutect2 (union only) the VCF has its own header (normal, tumour; GT:AD:AF:DP).
+#          Without --mutect2 (union only) the VCF has its own header (normal, tumor; GT:AD:AF:DP).
 #          One caller with threshold 1 (somatic_consensus: false) = that caller's calls, no vote.
 #          A disabled caller (no file) lowers the threshold; one that ran and called nothing votes no.
 #          Sub-threshold sites are LOWCONSENSUS (tag) or dropped (remove).
@@ -224,7 +224,7 @@ HDR
     # a dropped Mutect2 record does not mask other callers' calls.
     n_fill=0
     if [ "$NO_M2" -eq 1 ]; then
-        ## the output VCF of its own: normal, tumour; FORMAT as the filled records
+        ## the output VCF of its own: normal, tumor; FORMAT as the filled records
         {   echo '##fileformat=VCFv4.2'
             echo '##FILTER=<ID=PASS,Description="All filters passed">'
             echo '##FILTER=<ID=LOWCONSENSUS,Description="Called by fewer somatic callers than the consensus threshold">'
@@ -263,7 +263,7 @@ HDR
             c_t=$(bcftools query -l "$bcf" | awk -v t="${SAMPLE}" 'toupper($0) ~ /^TUMOU?R$/ || $0 == t' | head -1 || true)
             c_n=$(bcftools query -l "$bcf" | awk -v n="${NORMAL}" 'toupper($0) == "NORMAL" || $0 == n' | head -1 || true)
             if [ -z "$c_t" ] || [ -z "$c_n" ]; then
-                echo "ERROR: could not resolve tumour/normal samples in $bcf ($caller)" >&2; exit 1
+                echo "ERROR: could not resolve tumor/normal samples in $bcf ($caller)" >&2; exit 1
             fi
             bcftools view ${mask[@]+"${mask[@]}"} -O u "$bcf" \
               | bcftools annotate -x INFO -O u - \

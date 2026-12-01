@@ -91,7 +91,7 @@ if [ -s snv.vcf.gz ]; then
   fi
 else echo "(no annotated SNV/indel VCF)" >> $REPORT; fi
 
-# -- [1b] LoF in reportable genes (tumour-agnostic, parameter-driven gene set) -----
+# -- [1b] LoF in reportable genes (tumor-agnostic, parameter-driven gene set) -----
 #   gene set = CGC genes flagged GERMLINE (params.cosmic_cgc_tsv) + params.germline_report_genes.
 #   NMD_ESCAPE as in CLASSIFY_VARIANTS (ClinGen SVI PVS1): a nonsense/frameshift in the last
 #   exon, or in the last 50 nt of the penultimate exon (NMD plugin), of a multi-exon transcript.

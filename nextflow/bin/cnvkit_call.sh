@@ -3,9 +3,10 @@
 # Author : Pankaj Chauhan
 # Purpose: CNVkit integer copy number. With a Sequenza fit of near-diploid ploidy
 #          (1.6-2.4) the tumor purity is taken from it (cnvkit.py call -m clonal --purity);
-#          otherwise CNVkit's default threshold calling is used: CNVkit centres log2 on the
-#          median, so purity rescaling of a polyploid tumor would give wrong integer copy
-#          numbers. Called by the PAPIO process CNVKIT_CALL.
+#          otherwise CNVkit's default threshold calling is used: CNVkit log2 ratios are
+#          relative to the sample's average coverage and call reads log2 0 as 2 copies, so
+#          purity rescaling of a polyploid tumor would give wrong integer copy numbers.
+#          Called by the PAPIO process CNVKIT_CALL.
 # Usage  : cnvkit_call.sh <sample_id> <sample.cns> <sex: female|male|unknown> [<sequenza_confints_CP.txt>]
 # Output : <sample>-call.cns
 #------------------------------------------------------------------------------

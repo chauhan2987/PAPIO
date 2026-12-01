@@ -231,7 +231,7 @@ workflow QC_BLOCK {
     // this step is skipped so stages 1-4 run with reference + BQSR files only.
     ch_contamination = channel.empty()
     if (params.verifybamid_db) {
-        // Normals only: tumour aneuploidy/LOH biases FREEMIX. Tumour contamination
+        // Normals only: tumor aneuploidy/LOH biases FREEMIX. Tumor contamination
         // comes from CalculateContamination (somatic block).
         VERIFYBAMID2(ch_bam_bai.filter { m, _b, _i -> m.type == 'DN' },
                      ch_verifybamid_db, ch_ref_fasta, ch_ref_fai)
@@ -348,7 +348,7 @@ workflow GERMLINE_BLOCK {
                     if (n < min_vqsr) {
                         error "germline_filter='vqsr' needs >= ${min_vqsr} samples to train a " +
                               "reliable model, but only ${n} were provided. Use " +
-                              "params.germline_filter='nv' (single-sample, robust at any size) " +
+                              "params.germline_filter='nv' (single-sample, works at any cohort size) " +
                               "for this cohort, or add samples."
                     }
                     log.info "VQSR: ${n} samples - training cohort model."
@@ -661,8 +661,8 @@ workflow SOMATIC_BLOCK {
     ch_tumor = ch_bam_bai.filter { meta, _b, _i -> meta.type == 'DT' }
     ch_normal = ch_bam_bai.filter { meta, _b, _i -> meta.type == 'DN' }
 
-    // combine (not join): every tumour of a patient pairs with that patient's normal
-    // (multi-region / longitudinal). join would pair only one tumour per key.
+    // combine (not join): every tumor of a patient pairs with that patient's normal
+    // (multi-region / longitudinal). join would pair only one tumor per key.
     // normal_id = the normal's read-group SM, used by Mutect2 -normal and the filters.
     ch_paired = ch_tumor
         .map { meta, bam, bai -> tuple(meta.patient_id, meta, bam, bai) }
@@ -674,14 +674,14 @@ workflow SOMATIC_BLOCK {
             tuple(t_meta + [normal_id: n_id], t_bam, t_bai, n_bam, n_bai)
         }
 
-    // Side channel (does not feed any process): the combine above drops a tumour whose
+    // Side channel (does not feed any process): the combine above drops a tumor whose
     // patient has no DN sample WITHOUT any message. Make that visible.
     ch_tumor.map { meta, _b, _i -> tuple(meta.patient_id, 'DT') }
         .mix(ch_normal.map { meta, _b, _i -> tuple(meta.patient_id, 'DN') })
         .groupTuple(by: 0)
         .map { pid, types ->
             if (!('DN' in types))
-                log.warn "Patient ${pid}: tumour (DT) has no matched normal (DN) - EXCLUDED from somatic calling."
+                log.warn "Patient ${pid}: tumor (DT) has no matched normal (DN) - EXCLUDED from somatic calling."
             pid
         }
 
@@ -695,7 +695,7 @@ workflow SOMATIC_BLOCK {
     // A caller runs only when its output is used: with somatic_consensus the use_* switches,
     // without it only somatic_caller (somaticCallerOn in utils.nf).
 
-    // Join Manta indel candidates to each pair BY sample_id (scalar key - robust;
+    // Join Manta indel candidates to each pair BY sample_id (a scalar key;
     // joining on the whole meta Map can silently fail if object identity differs).
     // All STRELKA2 inputs are then derived from this ONE joined channel, so the
     // BAMs and the matching indel candidates can never cross-pair between samples.
@@ -727,13 +727,13 @@ workflow SOMATIC_BLOCK {
     if (somaticCallerOn('muse')) {
         MUSE_CALL(ch_paired, ch_ref_fasta, ch_ref_fai)
         MUSE_SUMP(MUSE_CALL.out.call_output, ch_dbsnp, ch_dbsnp_tbi)
-        // compute AF from AD (which MuSE reliably has), defensively. If AD is (ref,alt), AF = alt/(ref+alt)
+        // AF from AD (MuSE writes AD, not AF): AF = alt / (ref + alt)
         TAG_MUSE_AF(MUSE_SUMP.out.vcf, ch_ref_fasta, ch_ref_fai)
     }
     // VarScan2 - deep-data-safe indel caller (pileup-based, no realigner to
     // crash on high-depth data). Runs on the paired BAMs directly, like MuSE.
     if (somaticCallerOn('varscan')) {
-        // WGS: scatter by shard; WES: one task on the capture BED (unchanged behaviour).
+        // WGS: scatter by shard; WES: one task on the capture BED (unchanged behavior).
         ch_vs_shards = (params.assay == 'wgs') ? ch_scatter_intervals : channel.of(tuple('all', []))
         VARSCAN(
             ch_paired.combine(ch_vs_shards),
@@ -842,7 +842,7 @@ workflow SOMATIC_BLOCK {
 
 // -- Somatic SNV/indel final call set ----------------------------------
     // ENSEMBLE_CONSENSUS also formats a single non-Mutect2 caller (somatic_consensus: false):
-    // its somatic PASS calls in one VCF (normal, tumour; GT:AD:AF:DP), no vote.
+    // its somatic PASS calls in one VCF (normal, tumor; GT:AD:AF:DP), no vote.
     if (params.somatic_consensus || !somaticCallerOn('mutect2')) {
         // Variant-type-aware N-of-M consensus across enabled callers.
         // Callers per somaticCallerOn(): Mutect2 and the others each optional (use_*).
@@ -1025,7 +1025,7 @@ workflow SOMATIC_REPORT_BLOCK {
     ch_contam           // SOMATIC_BLOCK.out.contamination (sample_id, table) or empty
 
     main:
-    // Key = tumour sample_id. Report name = patient_id for the classic <patient>_T tumour
+    // Key = tumor sample_id. Report name = patient_id for the classic <patient>_T tumor
     // (unchanged file names), the sample_id when the samplesheet 'sample' column is used.
     ch_rep_class = ch_classification
         .map { meta, tsv ->
@@ -1313,18 +1313,18 @@ workflow DNA_WORKFLOW {
         .map { meta, _reads -> stripChunkMeta(meta) }
         .unique { m -> m.sample_id }
 
-    // Somatic pairing needs exactly one normal per patient (tumours may be several).
+    // Somatic pairing needs exactly one normal per patient (tumors may be several).
     ch_samples
         .filter { m -> params.analysis == 'somatic' && m.type == 'DN' }
         .map    { m -> tuple(m.patient_id, m.sample_id) }
         .groupTuple()
-        .map    { pid, ids -> if (ids.size() > 1) error "Patient ${pid} has ${ids.size()} normal (DN) samples ${ids}; tumour-normal pairing needs exactly one"; pid }
+        .map    { pid, ids -> if (ids.size() > 1) error "Patient ${pid} has ${ids.size()} normal (DN) samples ${ids}; tumor-normal pairing needs exactly one"; pid }
 
     // VCF re-entry (annotation/classification): only samples that have a
     // callset in this analysis - tumors (somatic) or normals (germline).
-    // Somatic tumours carry normal_id (the matched normal's SM) for VCF2MAF on cold start.
+    // Somatic tumors carry normal_id (the matched normal's SM) for VCF2MAF on cold start.
     def vcf_type = (params.analysis == 'germline') ? 'DN' : 'DT'
-    // A tumour listed without its normal keeps the classic '<patient>_N' name (the normal
+    // A tumor listed without its normal keeps the classic '<patient>_N' name (the normal
     // column name in its VCF) instead of being dropped from re-entry.
     ch_normal_ids = ch_samples
         .filter { m -> m.type == 'DN' }
@@ -1595,9 +1595,9 @@ workflow DNA_WORKFLOW {
 
         // TMB from the VEP-annotated calls (needs consequence annotations).
         if (params.compute_tmb && params.analysis == 'somatic') {
-            // Callable territory from the tumour and normal depth classes when the metrics
+            // Callable territory from the tumor and normal depth classes when the metrics
             // stage ran in this run; otherwise the BED territory alone (re-entry runs).
-            // combine (not join) on the normal: several tumours can share one normal.
+            // combine (not join) on the normal: several tumors can share one normal.
             ch_tmb_vcf = ANNOTATE_VCF.out.annotated_vcf.map { meta, vcf, tbi, _html -> tuple(meta, vcf, tbi) }
             if (stageRuns('metrics')) {
                 ch_depth   = ch_depth_quantized.map { meta, q -> tuple(meta.sample_id, q) }

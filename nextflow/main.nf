@@ -17,7 +17,7 @@
 include { DNA_WORKFLOW } from './workflows_dna'
 include { RNA_WORKFLOW } from './workflows_rna'   // RNA fusion arm
 
-// Shared constants live in utils (single source of truth) so validation
+// Shared constants live in utils.nf so validation
 // here and execution in DNA_WORKFLOW can never disagree about stage order.
 include { stageRankMap; validStages; validAssays;
           validAnalyses; validCallers; validDedupModes; rnaStrandedness; somaticCaller; somaticCallerOn } from './utils'
@@ -102,7 +102,7 @@ def validateParams() {
                                 'fr-firststrand', 'fr-secondstrand'],
     ]
     enumParams.each { k, allowed ->
-        def v = (k == 'rna_strandedness') ? rnaStrandedness() : params[k]     // only strandedness is case-normalised
+        def v = (k == 'rna_strandedness') ? rnaStrandedness() : params[k]     // only strandedness is case-normalized
         if (v != null && !(v.toString() in allowed))
             error "ERROR: Invalid params.${k} '${v}'. One of: ${allowed.join(', ')}"
     }
@@ -222,7 +222,7 @@ def validateParams() {
 
     // -- STAGE 1 mapping --------------------------------------------
     if (runsStage('mapping', startRank, stopRank))
-        requireParams(['ref_index_dir', 'fastq_root'], "for the mapping stage (BWA-MEM2 alignment)")
+        requireParams(['ref_index_dir', 'fastq_root'], "for the mapping stage (bwa-mem2 alignment)")
 
     // -- STAGE 3 metrics --------------------------------------------
     if (runsStage('metrics', startRank, stopRank)) {

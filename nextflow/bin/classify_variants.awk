@@ -150,7 +150,7 @@ function clinvar_stars(s) {
         }
     }
     # Origin flag (does not change the class). Germline: a VAF well below heterozygous suggests
-    # mosaicism or clonal haematopoiesis (blood DNA). Paired somatic: absent from the matched normal.
+    # mosaicism or clonal hematopoiesis (blood DNA). Paired somatic: absent from the matched normal.
     if (MODE == "germline")
         origin = (vaf == "." || depth < MOSAIC_MIN_DP+0) ? "UNRESOLVED" : (vaf+0 < GERM_LOW_VAF+0 ? "POSSIBLE_MOSAIC_OR_CH" : "GERMLINE")
     else
