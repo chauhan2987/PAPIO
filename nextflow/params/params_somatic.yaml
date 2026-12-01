@@ -1,6 +1,6 @@
 # ==============================================================================
-#  PAPIO - somatic tumour-normal WES (precision-oriented defaults)
-#  Demo data: SEQC2 HCC1395 (tumour) / HCC1395BL (normal), Agilent SureSelect V6+UTR
+#  PAPIO - somatic tumor-normal WES (precision-oriented defaults)
+#  Demo data: SEQC2 HCC1395 (tumor) / HCC1395BL (normal), Agilent SureSelect V6+UTR
 #
 #  Run from any folder (README: genomics_pipeline/). Paths follow the README layout:
 #  ${projectDir} (expanded by Nextflow) is this nextflow/ folder; references/,
@@ -85,7 +85,7 @@ sequenza_gc_wiggle : ${projectDir}/../references/sequenza/GRCh38.d1.vd1.gc50Base
 gene_bed           : ${projectDir}/../references/annotation/ensembl115_genes.bed
 tmb_coding_bed     : ${projectDir}/../references/annotation/ensembl115_MANE_CDS.bed   # WES TMB territory = capture x CDS (README Appendix A, step 6)
 arm_bed            : ${projectDir}/../references/annotation/GRCh38_arms.bed   # chromosome arms (README Appendix A, step 6.3)
-verifybamid_db     : null   # optional VerifyBamID2 resource prefix (normals), e.g. ${projectDir}/../references/verifybamid2/1000g.phase3.100k.b38
+verifybamid_db     : null   # optional VerifyBamID2 resource folder (normals) holding <verifybamid_svd>.UD/.mu/.bed/.V, e.g. ${projectDir}/../references/verifybamid2
 somalier_sites     : ${projectDir}/../references/somalier/sites.hg38.vcf.gz
 somalier_ancestry_labels : ${projectDir}/../references/somalier/ancestry-labels-1kg.tsv   # ancestry of normals (optional)
 somalier_1kg_dir         : ${projectDir}/../references/somalier/1kg-somalier
@@ -98,8 +98,8 @@ vep_plugins_dir   : ${projectDir}/../references/vep_plugins
 clinvar_vcf       : ${projectDir}/../references/clinvar/clinvar_YYYYMMDD.vcf.gz
 gnomad_faf_vcf    : ${projectDir}/../references/gnomad/variantsGnomADv4.1Joint.vcf.bgz   # gnomAD v4.1 filtering AF (README Appendix A, step 7.6)
 germline_report_genes : ${projectDir}/../references/annotation/reportable_genes.txt   # germline LoF report gene list (edit for your study)
-cosmic_vcf        : ${projectDir}/../references/cosmic/Cosmic_GenomeScreensMutant_Normal_v104_GRCh38.chr_dedup.vcf.gz   # COSMIC licence
-cosmic_cgc_tsv    : ${projectDir}/../references/cosmic/Cosmic_CancerGeneCensus_v104_GRCh38.tsv.gz  # COSMIC licence
+cosmic_vcf        : ${projectDir}/../references/cosmic/Cosmic_GenomeScreensMutant_Normal_v104_GRCh38.chr_dedup.vcf.gz   # COSMIC license
+cosmic_cgc_tsv    : ${projectDir}/../references/cosmic/Cosmic_CancerGeneCensus_v104_GRCh38.tsv.gz  # COSMIC license
 annotsv_dir       : ${projectDir}/../references/annotsv
 
 # ---- scheduler ---------------------------------------------------------------

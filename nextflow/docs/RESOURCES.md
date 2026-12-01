@@ -20,12 +20,12 @@ library (GENCODE v44). The test bundle uses a mini CTAT library for every RNA st
 | `scatter_intervals` | directory of interval shards (padded targets) | variant calling | built once from the target BED (GATK `SplitIntervals`) | none |
 | `vep_cache_dir` (+ `vep_cache_version`) | Ensembl VEP offline cache, release 115 | annotation | Ensembl FTP | none |
 
-## Somatic tumour-normal
+## Somatic tumor-normal
 
 | Parameter | Resource | Status | Without it | Source | Registration |
 |---|---|---|---|---|---|
 | `germline_resource` | gnomAD allele-frequency-only VCF | **required** | – | GATK somatic best-practices bundle (`af-only-gnomad.hg38.vcf.gz`) | none |
-| `panel_of_normals` | Mutect2 panel of normals | optional | more artefactual calls | build from your normals (`components_pon.nf`), or GATK `1000g_pon.hg38.vcf.gz` | none |
+| `panel_of_normals` | Mutect2 panel of normals | optional | more artifactual calls | build from your normals (`components_pon.nf`), or GATK `1000g_pon.hg38.vcf.gz` | none |
 | `pileup_variants` | common biallelic SNPs | optional | contamination filtering skipped | GATK bundle (`small_exac_common_3.hg38.vcf.gz`) | none |
 | `cnvkit_pon` | CNVkit reference `.cnn` | optional | reference built from the matched normal only (noisier copy-number profile) | build from normals sequenced with the **same capture kit** | none |
 | `msisensor_list` | microsatellite site list | optional | MSI skipped | built once: `msisensor-pro scan` on the FASTA | none |
@@ -47,7 +47,7 @@ library (GENCODE v44). The test bundle uses a mini CTAT library for every RNA st
 | Parameter | Resource | Status | Without it | Source | Registration |
 |---|---|---|---|---|---|
 | `bait_interval_list`, `target_interval_list` | Picard interval lists | optional | CollectHsMetrics skipped | built once: Picard `BedToIntervalList` | none |
-| `verifybamid_db` | VerifyBamID2 SVD resource | optional | contamination QC skipped | shipped in the VerifyBamID2 repository (`resource/`) | none |
+| `verifybamid_db` | VerifyBamID2 SVD resource folder (file prefix inside it: `verifybamid_svd`) | optional | contamination QC skipped | shipped in the VerifyBamID2 repository (`resource/`) | none |
 | `somalier_sites` | somalier sites VCF | optional | sample-swap/relatedness check skipped | somalier GitHub releases | none |
 | `somalier_ancestry_labels`, `somalier_1kg_dir` | 1000 Genomes ancestry labels and their somalier profiles | optional (both together) | ancestry prediction skipped; sex, relatedness and swaps still checked | somalier GitHub releases / Zenodo (`setup.sh --full`) | none |
 | `coverage_report_bed` | MANE coding exons of the reportable genes (column 4 = gene) | optional | per-gene coverage table skipped | built once from the Ensembl 115 GTF and `reportable_genes.txt` | none |
@@ -62,12 +62,12 @@ library (GENCODE v44). The test bundle uses a mini CTAT library for every RNA st
 | `arm_bed` | chromosome arms from the UCSC hg38 cytoband | optional | no arm-level copy-number table | built once from `cytoBand.txt.gz` | none |
 | `germline_report_genes` | reportable genes, one symbol per line | optional | germline loss-of-function section uses the CGC germline genes only | your own list (`reportable_genes.txt`) | none |
 | `clinvar_vcf` | ClinVar VCF (dated release) | optional | no ClinVar fields | NCBI ClinVar FTP | none |
-| `cosmic_vcf` | COSMIC Genome Screens Mutant VCF | optional | no COSMIC recurrence | COSMIC | **COSMIC licence** (free for academic use) |
+| `cosmic_vcf` | COSMIC Genome Screens Mutant VCF | optional | no COSMIC recurrence | COSMIC | **COSMIC license** (free for academic use) |
 | `gnomad_faf_vcf` | gnomAD v4.1 joint grpmax filtering AF (`fafmax_faf95_max_j`), MANE regions | recommended | classification uses VEP MAX_AF | Zenodo 10.5281/zenodo.23531816 (CC BY 4.0), or `scripts/prepare_gnomad_faf.sh` for all sites | none (open data) |
 | `germline_af_thresholds` | Gene-specific germline BA1/BS1 (TSV: GENE, BA1, BS1) | optional | global 0.05 / 0.01 | ClinGen Criteria Specification Registry (cspec.genome.network) | none |
 | `vep_plugins_dir/NMD.pm` | Ensembl VEP NMD plugin | recommended | last-exon check only | github.com/Ensembl/VEP_plugins (match the VEP release) | Apache-2.0 |
-| `cosmic_cgc_tsv` | Cancer Gene Census | optional | no gene-role labels in classification | COSMIC | **COSMIC licence** |
-| `annotsv_dir` | AnnotSV annotation bundle | optional | SV/CNV annotation and germline SV/CNV report sections skipped | AnnotSV installer | none (GeneHancer annotations, if added, need their own licence) |
+| `cosmic_cgc_tsv` | Cancer Gene Census | optional | no gene-role labels in classification | COSMIC | **COSMIC license** |
+| `annotsv_dir` | AnnotSV annotation bundle | optional | SV/CNV annotation and germline SV/CNV report sections skipped | AnnotSV installer | none (GeneHancer annotations, if added, need their own license) |
 | `vep_plugins_dir` | VEP plugin data | optional | plugin fields absent | per plugin | varies by plugin |
 
 ## RNA fusion
@@ -79,8 +79,8 @@ library (GENCODE v44). The test bundle uses a mini CTAT library for every RNA st
 | `star_index` | STAR index of `GRCh38.d1.vd1` with GENCODE v49 | optional | the CTAT library's own index is used | built by `setup.sh --full` (about 40 GB RAM) or README Appendix A, step 8.5 | none |
 | `fusioncatcher_db` | FusionCatcher human database (`human_v102`) | **required if** `use_fusioncatcher: true` | – | FusionCatcher SourceForge | none |
 | `arriba_blacklist`, `arriba_known_fusions`, `arriba_protein_domains` | Arriba v2.5.1 database files (hg38) | optional (blacklist strongly recommended) | Arriba false positives increase sharply without the blacklist | Arriba release tarball (`database/`) | none |
-| `known_fusions_tsv` | known oncogenic fusion pairs | optional | no single-caller known-fusion rescue | Mitelman / COSMIC Fusions / FusionGDB | COSMIC Fusions needs the COSMIC licence |
-| `cosmic_cgc_tsv` | Cancer Gene Census | optional | no gene-role fusion tiering | COSMIC | **COSMIC licence** |
+| `known_fusions_tsv` | known oncogenic fusion pairs | optional | no single-caller known-fusion rescue | Mitelman / COSMIC Fusions / FusionGDB | COSMIC Fusions needs the COSMIC license |
+| `cosmic_cgc_tsv` | Cancer Gene Census | optional | no gene-role fusion tiering | COSMIC | **COSMIC license** |
 | `refflat`, `rrna_interval_list` | RNA QC files from the same GTF (GENCODE v49) | optional | RNA-seq metrics / %rRNA skipped | built by `setup.sh --full` or README Appendix A, step 8.6 | none |
 | `salmon_transcripts` | transcript FASTA from the same GTF + genome as the STAR index | optional | Salmon skipped | built once: `scripts/gtf_to_transcripts.sh` (`setup.sh --full`) | none |
 | `trust4_ref_dir` | TRUST4 references (`hg38_bcrtcr.fa`, `human_IMGT+C.fa`) | optional | TCR/BCR repertoire skipped | TRUST4 GitHub repository | none |

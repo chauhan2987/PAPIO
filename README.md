@@ -168,7 +168,7 @@ The pipeline looks for these files in `containers/` (`container_dir`). The names
 | `container_strelka` | `strelka2.sif` | Strelka2 2.9.10 |
 | `container_strelka_af` | `strelka_tag_af.sif` | pysam, bcftools (adds AF/AD to Strelka2 calls) |
 | `container_muse` | `muse_bcftools.sif` | MuSE 2.1.2, bcftools 1.23.1 |
-| `container_varscan` | `varscan.sif` | VarScan 2.4.6, bam-readcount 1.0.1 |
+| `container_varscan` | `varscan_bamreadcount_samtools_bcftools.sif` | VarScan 2.4.6, bam-readcount 1.0.1, samtools/bcftools 1.23.1|
 | `container_deepvariant` | `deepvar_freebayes.sif` | DeepVariant 1.10.0, freebayes 1.3.10 (unused optional germline caller) |
 | `container_msisensor` | `msisensorpro.sif` | MSIsensor-pro 1.2.0 |
 | `container_sequenza` | `sequenza.sif` | sequenza-utils / R sequenza 3.0.0 |
@@ -431,8 +431,8 @@ nextflow run ${HOME}/genomics_pipeline/nextflow/main.nf -c ${HOME}/genomics_pipe
 ```
 
 - Profiles: `production` (LSF, default settings), `clinical` (BQSR on, DeepVariant), `local` (one server),
-  `slurm` (SLURM cluster), `bignode` (raises the memory ceiling for very deep samples; with `production`) and `test`
-  (CI only: local, mapping to markdup). Profiles can be combined, e.g. `-profile production,slurm`.
+  `slurm` (SLURM cluster) and `test` (CI only: local, mapping to markdup). Larger nodes: raise
+  `process.resourceLimits` in `nextflow.config`. Profiles can be combined, e.g. `-profile production,slurm`.
 - Before the first run, `bash nextflow/scripts/check_installation.sh params_demo.yaml` lists anything missing.
   The pipeline itself also stops at start when a required resource is missing (e.g. `dbsnp`, `hapmap`, `omni`,
   `thousandg_snps` and `mills` for HaplotypeCaller; `dbsnp` for MuSE).
@@ -873,7 +873,7 @@ done
 ```
 
 Download other images using the same approach. These images are:
-annotsv, multiqc_mosdepth_verifybam2, sequenza, starfusion_fusioninspector_ctat, strelka2, strelka_tag_af, arriba, deepvar_freebayes, manta, muse_bcftools, sigprofiler, varscan, fusioncatcher, salmon, trust4, telescope, optitype_samtools, rtg_tools, somalier, vcf2maf
+annotsv, multiqc_mosdepth_verifybam2, sequenza, starfusion_fusioninspector_ctat, strelka2, strelka_tag_af, arriba, deepvar_freebayes, manta, muse_bcftools, sigprofiler, varscan_bamreadcount_samtools_bcftools, fusioncatcher, salmon, trust4, telescope, optitype_samtools, rtg_tools, somalier, vcf2maf
 
 The images below can also be rebuilt from public sources.
 
@@ -901,7 +901,7 @@ Each build gives a new URL, so always paste the one printed by your own build.
 
 ```bash
 # after writing the Dockerfile of one image:
-NAME=sequenza                                     # or varscan, strelka_tag_af, vcf2maf, arriba
+NAME=sequenza                                     # or strelka_tag_af, vcf2maf, arriba
 $P/wave --containerfile Dockerfile --await        # prints docker://wave.seqera.io/wt/.../wave/build:...
 WAVE_URL="docker://wave.seqera.io/wt/xxxxxxxxxxxx/wave/build:xxxxxxxxxxxxxxxx"   # paste the printed URL
 singularity pull $E/${NAME}.sif "$WAVE_URL"
@@ -925,7 +925,7 @@ ENV LC_ALL=C.UTF-8 LANG=C.UTF-8
 EOF
 ```
 
-**VarScan** (`varscan.sif`)
+**VarScan** (`varscan_bamreadcount_samtools_bcftools.sif`)
 
 ```bash
 cat > Dockerfile <<'EOF'
@@ -1103,7 +1103,10 @@ pileup) silently loses chr2–chr9 of an alphabetically sorted BED. `ref_sort` i
 
 ```bash
 ref_sort() { awk 'BEGIN{OFS="\t"} NR==FNR{r[$1]=NR; next} ($1 in r){print r[$1], $0}' $REF.fai - | sort -k1,1n -k3,3n | cut -f2-; }
-clean_bed() { awk 'BEGIN{OFS="\t"} !/^#/ && !/^track/ && !/^browser/ && NF>=3 {print $1,$2,$3}' "$1" | ref_sort > "$2"; }
+merge3() { awk 'BEGIN{OFS="\t"} {if($1==c && $2<=e){if($3>e)e=$3} else {if(c!="")print c,s,e; c=$1;s=$2;e=$3}} END{if(c!="")print c,s,e}'; }
+clean_bed() { awk 'BEGIN{OFS="\t"} !/^#/ && !/^track/ && !/^browser/ && NF>=3 {print $1,$2,$3}' "$1" | ref_sort | merge3 > "$2"; }
+# contigs not in the reference (ref_sort would drop them): must print nothing
+awk '!/^(#|track|browser)/ && NF>=3 {print $1}' $K/$REGIONS $K/$PROBES | sort -u | grep -vxF -f <(cut -f1 $REF.fai)
 clean_bed $K/$REGIONS $K/${ID}_targets.bed
 clean_bed $K/$PROBES  $K/${ID}_baits.bed
 head -3 $K/${ID}_targets.bed

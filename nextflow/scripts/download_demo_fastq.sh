@@ -6,18 +6,18 @@
 #          checksums, and write ready-to-use samplesheets.
 #
 #   DNA (SEQC2 WES, Agilent SureSelect V6+UTR):
-#     SRR7890883  HCC1395   tumour  -> sample_type DT
+#     SRR7890883  HCC1395   tumor  -> sample_type DT
 #     SRR7890874  HCC1395BL normal  -> sample_type DN
 #   RNA (bulk RNA-seq):
 #     SRR9134735  HCC1395            -> sample_type RN
 #
 # Usage  : bash download_demo_fastq.sh <out_dir> [patient_id] [rna_patient_id]
-#          patient_id defaults to 'valid1' (tumour and normal share it, which is
+#          patient_id defaults to 'valid1' (tumor and normal share it, which is
 #          how PAPIO pairs them: <patient_id>_T / _N). The RNA is a separate study
 #          and gets its own patient_id, 'rna' by default (<rna_patient_id>_R).
 #
 # Output : <out_dir>/fastq/                   FASTQs (set params.fastq_root here)
-#          <out_dir>/samplesheets/dna_somatic.csv   tumour + normal
+#          <out_dir>/samplesheets/dna_somatic.csv   tumor + normal
 #          <out_dir>/samplesheets/dna_germline.csv  normal only
 #          <out_dir>/samplesheets/rna_fusion.csv    RNA
 #
@@ -111,6 +111,6 @@ done <<< "$RUNS"
 
 echo
 echo "Done."
-echo "  params.fastq_root      : $(CDPATH= builtin cd "$FASTQ_DIR" >/dev/null && builtin pwd -P)"
-echo "  params.dna_samplesheet : $(CDPATH= builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/dna_somatic.csv   (germline: dna_germline.csv)"
-echo "  params.rna_samplesheet : $(CDPATH= builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/rna_fusion.csv"
+echo "  params.fastq_root      : $(CDPATH='' builtin cd "$FASTQ_DIR" >/dev/null && builtin pwd -P)"
+echo "  params.dna_samplesheet : $(CDPATH='' builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/dna_somatic.csv   (germline: dna_germline.csv)"
+echo "  params.rna_samplesheet : $(CDPATH='' builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/rna_fusion.csv"

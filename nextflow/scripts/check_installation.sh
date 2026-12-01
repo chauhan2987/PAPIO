@@ -20,7 +20,7 @@ PARAMS=${1:?usage: check_installation.sh <params.yaml> [nextflow.config]}
 NF_CONFIG=${2:-$(dirname "$0")/../nextflow.config}
 NF_TESTED="26.04.1"
 ## ${projectDir} in a params file is the folder of main.nf (Nextflow expands it); ${launchDir} the run folder
-PROJECT_DIR=$(CDPATH= builtin cd "$(dirname "$NF_CONFIG")" >/dev/null 2>&1 && builtin pwd -P || dirname "$NF_CONFIG")
+PROJECT_DIR=$(CDPATH='' builtin cd "$(dirname "$NF_CONFIG")" >/dev/null 2>&1 && builtin pwd -P || dirname "$NF_CONFIG")
 N_PASS=0; N_WARN=0; N_FAIL=0
 
 [ -s "$PARAMS" ] || { echo "ERROR: params file not found: $PARAMS" >&2; exit 1; }
@@ -137,7 +137,7 @@ section "Run paths"
 ## pipeline_root = the repository root (genomics_pipeline/, holding nextflow/main.nf); only printed in
 ## the run header (the pipeline runs from main.nf's own folder). The nextflow/ folder itself is also accepted.
 PR=$(yget pipeline_root)
-[ -n "$PR" ] && [ -d "$PR" ] && PR=$(CDPATH= builtin cd "$PR" >/dev/null && builtin pwd -P)    # resolve '..' for display
+[ -n "$PR" ] && [ -d "$PR" ] && PR=$(CDPATH='' builtin cd "$PR" >/dev/null && builtin pwd -P)    # resolve '..' for display
 if [ -n "$PR" ] && [ -s "${PR}/nextflow/main.nf" ]; then pass "pipeline root: ${PR} (contains nextflow/main.nf)"
 elif [ -n "$PR" ] && [ -s "${PR}/main.nf" ]; then warn "pipeline root '${PR}' is the nextflow/ folder; set pipeline_root to the repository root (\${projectDir}/..)"
 else warn "pipeline root '${PR:-not set}' does not contain nextflow/main.nf (set pipeline_root to the repository root; shown in the run header only)"; fi
@@ -223,7 +223,10 @@ if [ "$ASSAY" != "rna" ]; then
         chk_file target_interval_list opt "CollectHsMetrics skipped"
         chk_indexed call_regions_gz   opt "Manta/Strelka2 run without call regions"
     fi
-    runs metrics && chk_dir verifybamid_db opt "contamination QC skipped"
+    if runs metrics && chk_dir verifybamid_db opt "contamination QC skipped"; then
+        VB=$(yget verifybamid_db); SVD=$(yget verifybamid_svd hgdp.100k.b38.vcf.gz.dat)
+        for e in UD mu bed V; do [ -s "${VB}/${SVD}.${e}" ] || fail "verifybamid_db: ${VB}/${SVD}.${e} missing (verifybamid_svd = file prefix inside the folder)"; done
+    fi
     runs metrics && chk_file coverage_report_bed opt "no per-gene coverage of reportable genes"
     if runs bqsr && [ "$(yget bqsr false)" = "true" ]; then
         chk_indexed dbsnp req "BQSR"; chk_indexed mills req "BQSR"; chk_indexed known_indels req "BQSR"
@@ -288,7 +291,7 @@ if [ "$ASSAY" = "rna" ]; then
     fi
     [ -z "$SI" ] && SI="${CL}/ref_genome.fa.star.idx"
     [ -s "${SI}/SA" ] && pass "STAR index: $SI" || fail "STAR index missing (no SA file): $SI"
-    ## GTF and FASTA must use the same contig names (STAR-Fusion kickstart yields 0 fusions otherwise)
+    ## GTF and FASTA must use the same contig names (the fusion callers find nothing otherwise)
     G=$(yget gtf); FAI=$(yget ref_fai)
     if [ -s "$G" ] && [ -s "$FAI" ]; then
         C=$( (zcat -f "$G" 2>/dev/null || true) | grep -v '^#' | head -1 | cut -f1)

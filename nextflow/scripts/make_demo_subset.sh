@@ -10,7 +10,7 @@
 #         evaluation regions (targets x SEQC2 high-confidence). Only the capture
 #         targets that hold one of those truth variants, or one of N_MSI exonic
 #         microsatellites (so MSI still runs), are kept (+/- WINDOW_PAD bp), and
-#         every read pair (tumour + normal) touching them.
+#         every read pair (tumor + normal) touching them.
 #   RNA : read pairs touching the partner genes (+/- FLANK_BP) of the reference
 #         fusion list: every chimeric pair (SA tag, mate on another contig) is kept,
 #         the others are subsampled to MAX_RNA_PAIRS (fixed seed).
@@ -31,7 +31,7 @@ set -euo pipefail
 
 ###### GLOBAL VARIABLES
 ## README layout: genomics_pipeline/{nextflow,references,containers,demo,runs}; this script is in nextflow/scripts/
-ROOT=$(CDPATH= builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
+ROOT=$(CDPATH='' builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
 R=${ROOT}/references
 DEMO_DIR=${ROOT}/demo_subset
 PATIENT_ID=valid1

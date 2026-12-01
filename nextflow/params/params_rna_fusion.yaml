@@ -65,15 +65,14 @@ arriba_known_fusions   : ${projectDir}/../references/arriba/known_fusions_hg38_G
 arriba_protein_domains : ${projectDir}/../references/arriba/protein_domains_hg38_GRCh38_v2.5.1.gff3
 fusioncatcher_db       : ${projectDir}/../references/fusioncatcher/human_v102
 known_fusions_tsv      : ${projectDir}/../references/fusion/known_fusions_hg38_GRCh38_v2.5.1.tsv
-cosmic_cgc_tsv         : ${projectDir}/../references/cosmic/Cosmic_CancerGeneCensus_v104_GRCh38.tsv.gz   # COSMIC licence
+cosmic_cgc_tsv         : ${projectDir}/../references/cosmic/Cosmic_CancerGeneCensus_v104_GRCh38.tsv.gz   # COSMIC license
 
 # ---- consensus ---------------------------------------------------------------
 # fusion_min_callers: 2 = PASS_CONSENSUS needs >= 2 callers. Fusions below the
-# threshold are NOT discarded: they are kept and labelled (REVIEW, or PASS_KNOWN
+# threshold are NOT discarded: they are kept and labeled (REVIEW, or PASS_KNOWN
 # when in the known-fusion catalog). Set 1 to treat every caller's call as PASS.
 fusion_min_callers    : 2
 fusion_readthrough_kb : 200
-rna_shared_star       : false
 
 # ---- scheduler ---------------------------------------------------------------
 lsf_project : null

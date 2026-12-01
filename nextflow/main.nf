@@ -3,7 +3,7 @@
 // ============================================================
 //  main.nf  -  Pipeline Entry Point   (STRICT DSL2 )
 //
-//  Strict-syntax rules honoured here:
+//  Strict-syntax rules honored here:
 //    - NO executable statements at top level. Only includes, function
 //      declarations, the entry workflow, and completion handlers.
 //    - All parameter DEFAULTS live in nextflow.config (params {} block),

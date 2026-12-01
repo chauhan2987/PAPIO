@@ -17,7 +17,7 @@
 #       --kit ...   capture-kit files from the design BEDs (SureDesign: <ID>_Regions.bed,
 #                   probes <ID>_Covered.bed or MergedProbes): interval lists, calling
 #                   shards, call regions and gCNV intervals (Appendix A, sections 4 and 5.2)
-#       --cosmic    COSMIC v104 (licence): e-mail and password from COSMIC_EMAIL /
+#       --cosmic    COSMIC v104 (license): email and password from COSMIC_EMAIL /
 #                   COSMIC_PASSWORD, or asked for (Appendix A, section 7.4)
 #       About 250 GB of downloads, 300 GB on disk at the end, 64 GB RAM for the
 #       bwa-mem2 index; the steps resume where they stopped when re-run.
@@ -58,7 +58,7 @@ set -euo pipefail
 
 ###### GLOBAL VARIABLES
 PAPIO_VERSION=1.0.0
-PIPELINE_DIR=$(CDPATH= builtin cd "$(dirname "$0")" >/dev/null && builtin pwd -P)
+PIPELINE_DIR=$(CDPATH='' builtin cd "$(dirname "$0")" >/dev/null && builtin pwd -P)
 NF_CONFIG="${PIPELINE_DIR}/nextflow.config"
 ## container registry: an image is pulled as ${REGISTRY}:<image name without .sif>
 REGISTRY=oras://ghcr.io/chauhan2987/papio_containers
@@ -216,6 +216,14 @@ reconcile() {
     sx align tabix -f -p vcf "$out"
 }
 
+## Function to sort a BED on stdin in reference order (contig order of the .fai, then start; all columns
+## kept). Alphabetical order (chr1, chr10, chr2 ...) breaks tools that step through intervals in reference
+## order: GATK's -L intersection silently loses chr2-chr9.
+ref_sort() {
+    awk 'BEGIN { OFS = "\t" } NR == FNR { rank[$1] = NR; next } ($1 in rank) { print rank[$1], $0 }' "${REF}.fai" - \
+        | sort -k1,1n -k3,3n | cut -f2-
+}
+
 ## Function to merge overlapping intervals of a sorted BED3 on stdin
 merge3() {
     awk 'BEGIN { OFS = "\t" } { if ($1 == c && $2 <= e) { if ($3 > e) e = $3 } else { if (c != "") print c, s, e; c = $1; s = $2; e = $3 } }
@@ -272,7 +280,7 @@ yget() { sed -nE "s/^$2[[:space:]]*:[[:space:]]*([^#]*[^[:space:]#]).*/\1/p" "$1
 ## Function to write a clean BED3 (no track/browser/comment lines), sorted and merged: clean_bed <in> <out>
 clean_bed() {
     awk 'BEGIN { OFS = "\t" } !/^(#|track|browser)/ && NF >= 3 { print $1, $2, $3 }' "$1" \
-        | LC_ALL=C sort -k1,1 -k2,2n | merge3 > "${2}.tmp"
+        | ref_sort | merge3 > "${2}.tmp"
     mv "${2}.tmp" "$2"
 }
 
@@ -280,12 +288,13 @@ clean_bed() {
 make_kit() {
     local C="${R}/capture/${KIT_ID}" g d i n bad
     mkdir -p "$C"
-    clean_bed "$KIT_REGIONS" "${C}/${KIT_ID}_targets.bed"
-    clean_bed "$KIT_PROBES"  "${C}/${KIT_ID}_baits.bed"
-    ## contig names must be those of the reference (chr1, not 1)
-    bad=$(cut -f1 "${C}/${KIT_ID}_targets.bed" "${C}/${KIT_ID}_baits.bed" | sort -u \
+    ## contig names must be those of the reference (chr1, not 1); checked on the design files,
+    ## because clean_bed (ref_sort) drops lines on contigs the reference does not have
+    bad=$(awk -F'\t' '!/^(#|track|browser)/ && NF >= 3 { print $1 }' "$KIT_REGIONS" "$KIT_PROBES" | sort -u \
           | awk -F'\t' 'NR == FNR { ok[$1] = 1; next } !($1 in ok)' <(sed -n 's/^@SQ.*SN:\([^[:space:]]*\).*/\1/p' "$DICT") - | head -n 3 || true)
     [ -z "$bad" ] || die "kit BED contigs not in the reference: $(echo $bad) (UCSC chr names expected)"
+    clean_bed "$KIT_REGIONS" "${C}/${KIT_ID}_targets.bed"
+    clean_bed "$KIT_PROBES"  "${C}/${KIT_ID}_baits.bed"
     [ -s "${C}/${KIT_ID}_baits.interval_list" ] || sx gatk gatk BedToIntervalList -I "${C}/${KIT_ID}_baits.bed" -SD "$DICT" -O "${C}/${KIT_ID}_baits.interval_list"
     [ -s "${C}/${KIT_ID}_targets.interval_list" ] || sx gatk gatk BedToIntervalList -I "${C}/${KIT_ID}_targets.bed" -SD "$DICT" -O "${C}/${KIT_ID}_targets.interval_list"
     ## padded calling shards: targets +-100 bp, overlaps merged, no target split between shards
@@ -300,7 +309,7 @@ make_kit() {
     ## call regions for Strelka2 / Manta, built from the somatic shards
     if [ ! -s "${C}/${KIT_ID}_targets_pad100.bed.gz.tbi" ]; then
         grep -hv '^@' "${C}/${KIT_ID}_scatter_24_pad100"/*.interval_list | awk 'BEGIN { OFS = "\t" } { print $1, $2 - 1, $3 }' \
-            | LC_ALL=C sort -k1,1 -k2,2n | merge3 > "${C}/${KIT_ID}_targets_pad100.bed"
+            | ref_sort | merge3 > "${C}/${KIT_ID}_targets_pad100.bed"
         sx align bgzip -f "${C}/${KIT_ID}_targets_pad100.bed"
         sx align tabix -f -p bed "${C}/${KIT_ID}_targets_pad100.bed.gz"
     fi
@@ -326,7 +335,7 @@ cosmic_get() {
     [ -s "$2" ] && { echo "  present: $(basename "$2")"; return 0; }
     link=$(curl -sf -H "Authorization: Basic ${COSMIC_AUTH}" "${URL_COSMIC_API}?path=$1&bucket=downloads" \
            | sed -n 's/.*"url" *: *"\([^"]*\)".*/\1/p') || true
-    [ -n "$link" ] || die "COSMIC refused the download of $1 (check e-mail, password and licence)"
+    [ -n "$link" ] || die "COSMIC refused the download of $1 (check email, password and license)"
     fetch "$link" "$2"
 }
 
@@ -402,12 +411,12 @@ done
 [ -n "$MODE" ] && [ -n "$DIR" ] || usage
 if [ -n "$KIT_ID$KIT_REGIONS$KIT_PROBES" ]; then
     [ -n "$KIT_ID" ] && [ -s "$KIT_REGIONS" ] && [ -s "$KIT_PROBES" ] || die "--kit needs --kit-regions and --kit-probes (existing BED files)"
-    KIT_REGIONS=$(CDPATH= builtin cd "$(dirname "$KIT_REGIONS")" >/dev/null && builtin pwd -P)/$(basename "$KIT_REGIONS")
-    KIT_PROBES=$(CDPATH= builtin cd "$(dirname "$KIT_PROBES")" >/dev/null && builtin pwd -P)/$(basename "$KIT_PROBES")
+    KIT_REGIONS=$(CDPATH='' builtin cd "$(dirname "$KIT_REGIONS")" >/dev/null && builtin pwd -P)/$(basename "$KIT_REGIONS")
+    KIT_PROBES=$(CDPATH='' builtin cd "$(dirname "$KIT_PROBES")" >/dev/null && builtin pwd -P)/$(basename "$KIT_PROBES")
 fi
 for t in curl tar gzip md5sum awk; do command -v "$t" >/dev/null 2>&1 || die "'$t' not found on PATH"; done
 [ -s "$NF_CONFIG" ] || die "nextflow.config not found next to setup.sh ($PIPELINE_DIR)"
-mkdir -p "$DIR"; DIR=$(CDPATH= builtin cd "$DIR" >/dev/null && builtin pwd -P)
+mkdir -p "$DIR"; DIR=$(CDPATH='' builtin cd "$DIR" >/dev/null && builtin pwd -P)
 CONTAINERS="${DIR}/containers"
 
 echo "== PAPIO ${PAPIO_VERSION} setup (${MODE}) in ${DIR}"
@@ -427,7 +436,7 @@ if [ "$MODE" = "test" ]; then
         *XXXXXXX*) die "the test bundle is not published yet (TEST_BUNDLE_URL in setup.sh is a placeholder).
        Build it with scripts/make_test_bundle.sh and pass it: setup.sh --test $DIR --bundle <papio_test_bundle_*.tar.gz>" ;;
         http://*|https://*|ftp://*|file://*) TB="${DIR}/$(basename "$SRC")"; fetch "$SRC" "$TB" ;;
-        *) [ -s "$SRC" ] || die "test bundle not found: $SRC"; TB=$(CDPATH= builtin cd "$(dirname "$SRC")" >/dev/null && builtin pwd -P)/$(basename "$SRC") ;;
+        *) [ -s "$SRC" ] || die "test bundle not found: $SRC"; TB=$(CDPATH='' builtin cd "$(dirname "$SRC")" >/dev/null && builtin pwd -P)/$(basename "$SRC") ;;
     esac
     ## checksum: the published MD5, or the .md5 file written next to a locally built bundle
     if [ -z "$BUNDLE_SRC" ]; then
@@ -491,7 +500,7 @@ fi
 [ "$CHECK_URLS" -eq 1 ] && check_urls
 if [ "$DO_COSMIC" -eq 1 ]; then
     CE=${COSMIC_EMAIL:-}; CP=${COSMIC_PASSWORD:-}
-    [ -n "$CE" ] || read -r -p "COSMIC e-mail: " CE
+    [ -n "$CE" ] || read -r -p "COSMIC email: " CE
     [ -n "$CP" ] || { read -r -s -p "COSMIC password: " CP; echo; }
     COSMIC_AUTH=$(printf '%s:%s' "$CE" "$CP" | base64 | tr -d '\n')
 fi
@@ -579,13 +588,13 @@ if [ ! -s "${R}/annotation/ensembl115_genes.bed" ]; then
         if (match($9, /gene_name "[^"]+"/)) sym = substr($9, RSTART + 11, RLENGTH - 12)
         if (sym == "") sym = id
         printf "%s\t%d\t%d\t%s\t%s\n", chr, $4 - 1, $5, sym, id }' \
-        | LC_ALL=C sort -k1,1 -k2,2n > "${R}/annotation/ensembl115_genes.bed.tmp"
+        | ref_sort > "${R}/annotation/ensembl115_genes.bed.tmp"
     mv "${R}/annotation/ensembl115_genes.bed.tmp" "${R}/annotation/ensembl115_genes.bed"
 fi
 if [ ! -s "${R}/annotation/ensembl115_MANE_CDS.bed" ]; then
     zcat "${DL}/Homo_sapiens.GRCh38.115.gtf.gz" | awk -F'\t' 'BEGIN { OFS = "\t" } $3 == "CDS" && $9 ~ /tag "MANE_Select"/ {
         c = $1; if (c == "MT") c = "M"; if (c !~ /^([0-9]+|X|Y|M)$/) next
-        print "chr" c, $4 - 1, $5 }' | LC_ALL=C sort -k1,1 -k2,2n | merge3 > "${R}/annotation/ensembl115_MANE_CDS.bed.tmp"
+        print "chr" c, $4 - 1, $5 }' | ref_sort | merge3 > "${R}/annotation/ensembl115_MANE_CDS.bed.tmp"
     mv "${R}/annotation/ensembl115_MANE_CDS.bed.tmp" "${R}/annotation/ensembl115_MANE_CDS.bed"
 fi
 [ -s "${R}/annotation/ensembl115_genes.bed" ] && [ -s "${R}/annotation/ensembl115_MANE_CDS.bed" ] \
@@ -598,7 +607,7 @@ if [ ! -s "${R}/annotation/ensembl115_reportable_genes_MANE_CDS.bed" ] || [ "$RG
         $3 == "CDS" && $9 ~ /tag "MANE_Select"/ && match($9, /gene_name "[^"]+"/) {
           g = substr($9, RSTART + 11, RLENGTH - 12); c = $1; if (c == "MT") c = "M"
           if (c ~ /^([0-9]+|X|Y|M)$/ && (toupper(g) in G)) print "chr" c, $4 - 1, $5, g }' \
-        | LC_ALL=C sort -k1,1 -k2,2n -u > "${R}/annotation/ensembl115_reportable_genes_MANE_CDS.bed.tmp"
+        | ref_sort | uniq > "${R}/annotation/ensembl115_reportable_genes_MANE_CDS.bed.tmp"
     mv "${R}/annotation/ensembl115_reportable_genes_MANE_CDS.bed.tmp" "${R}/annotation/ensembl115_reportable_genes_MANE_CDS.bed"
 fi
 if [ ! -s "${R}/annotation/GRCh38_arms.bed" ]; then
@@ -609,7 +618,7 @@ if [ ! -s "${R}/annotation/GRCh38_arms.bed" ]; then
           if (!(k in e) || $3 > e[k]) e[k] = $3 }
         END { for (k in s) { split(k, a, SUBSEP); arm = substr(a[1], 4) a[2]
                 if (arm ~ /^(13|14|15|21|22)p$/) continue      # acrocentric p arms: no assembled sequence
-                print a[1], s[k], e[k], arm } }' | LC_ALL=C sort -k1,1 -k2,2n > "${R}/annotation/GRCh38_arms.bed"
+                print a[1], s[k], e[k], arm } }' | ref_sort > "${R}/annotation/GRCh38_arms.bed"
 fi
 ## gCNV contig-ploidy priors: genome-level (expected copies of each chromosome), the same for every kit
 [ -s "${R}/annotation/GRCh38_contig_ploidy_priors.tsv" ] || awk 'BEGIN { OFS = "\t"
@@ -629,7 +638,7 @@ if [ -n "$KIT_ID" ]; then
 fi
 
 if [ "$DO_COSMIC" -eq 1 ]; then
-    step "COSMIC ${COSMIC_VERSION} (licence)"
+    step "COSMIC ${COSMIC_VERSION} (license)"
     CO="${R}/cosmic"; mkdir -p "$CO"
     CGC="${CO}/Cosmic_CancerGeneCensus_${COSMIC_VERSION}_GRCh38.tsv.gz"
     CV="${CO}/Cosmic_GenomeScreensMutant_Normal_${COSMIC_VERSION}_GRCh38.chr_dedup.vcf.gz"

@@ -24,7 +24,7 @@
 #   fastq/ samplesheets/      demo reads from make_demo_subset.sh
 #   params_templates/         filled in by setup.sh (@BUNDLE@ etc.)
 #
-#   NOT in the bundle (licence or size): COSMIC, AnnotSV annotations,
+#   NOT in the bundle (license or size): COSMIC, AnnotSV annotations,
 #   FusionCatcher DB, Arriba blacklist (coordinates would not match the mini
 #   RNA genome). The test params switch the dependent steps off.
 #
@@ -36,7 +36,7 @@ set -euo pipefail
 
 ###### GLOBAL VARIABLES
 ## README layout: genomics_pipeline/{nextflow,references,containers,demo_subset}; this script is in nextflow/scripts/
-ROOT=$(CDPATH= builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
+ROOT=$(CDPATH='' builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
 R=${ROOT}/references
 BUNDLE_VERSION=1.0.0
 BUNDLE_DIR=${ROOT}/test_bundle/papio_test_bundle_v${BUNDLE_VERSION}
@@ -371,7 +371,6 @@ arriba_protein_domains : null
 fusioncatcher_db       : null
 known_fusions_tsv      : null
 fusion_min_callers     : 2
-rna_shared_star        : false
 EOF
 } > "${B}/params_templates/params_test_rna.yaml"
 rm -f "${B}/params_templates/params_test_common.yaml" "${B}/params_templates/params_test_dna_refs.yaml"
