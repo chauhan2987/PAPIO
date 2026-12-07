@@ -43,8 +43,8 @@ GRCH38 = {  # chrom: (length, centromere)
     "16": (90338345, 36800000), "17": (83257441, 25100000), "18": (80373285, 18500000),
     "19": (58617616, 26200000), "20": (64444167, 28100000), "21": (46709983, 12000000),
     "22": (50818468, 15000000), "X": (156040895, 60600000), "Y": (57227415, 10400000)}
-# pipeline defaults: qc_min_pct_target_30x (measured at 30X), sex_female_min_xratio, sex_male_max_xratio
-MIN_DEPTH, FEMALE_MIN_X, MALE_MAX_X = 30, 0.80, 0.65
+# pipeline default: qc_min_pct_target_30x is measured at 30X
+MIN_DEPTH = 30
 ACROCENTRIC = {"13", "14", "15", "21", "22"}       # p arms carry no unique sequence: not reported
 
 
@@ -202,21 +202,18 @@ def qc(a):
               title_fontsize=6.5, alignment="left", labelspacing=0.6, ncol=2, columnspacing=1.0, handlelength=1.2)
     a1.set_title(f"Uniformity across {len(br[0]):,} targets", loc="left"); letter(a1, "B")
 
-    # C - sex map: chrX and chrY depth relative to autosomes, with the pipeline's INFER_SEX zones
-    fmin, mmax = FEMALE_MIN_X, MALE_MAX_X
-    a2.axvspan(fmin, 1.6, color=BAND, lw=0, zorder=0); a2.axvspan(0, mmax, color=BAND, lw=0, zorder=0)
-    a2.text((fmin + 1.6) / 2, 0.98, "Female\n(XX)", transform=a2.get_xaxis_transform(), ha="center", va="top",
-            fontsize=FS_SMALL, color=INK2)
-    a2.text(mmax / 2, 0.98, "Male\n(XY)", transform=a2.get_xaxis_transform(), ha="center", va="top",
-            fontsize=FS_SMALL, color=INK2)
-    for lab, (xr, yr) in zip(labs, sx):
-        if xr == xr:
-            a2.plot(xr, yr if yr == yr else 0, "o", ms=6.5, color=SAMPLE[lab], mec="white", mew=0.8, zorder=3, label=lab)
-            a2.annotate(f"{xr:.2f}, {yr:.2f}", (xr, yr if yr == yr else 0), xytext=(6, -2 if lab == "Tumor" else 7),
-                        textcoords="offset points", fontsize=FS_SMALL, color=INK2)
-    a2.set_xlim(0, 1.6); a2.set_ylim(-0.03, max(0.8, np.nanmax([v[1] for v in sx] + [0]) + 0.25))
-    a2.set_xlabel("chrX depth / autosomes"); a2.set_ylabel("chrY depth / autosomes")
-    a2.yaxis.grid(True, color=GRID, lw=0.5); a2.set_axisbelow(True)
+    # C - sex check (chrX/chrY depth vs autosomes); identity and contamination against thresholds
+    x, w = np.arange(2), 0.42
+    for i, lab in enumerate(labs):
+        a2.bar(x + (i - 0.5) * w, sx[i], w * 0.85, color=SAMPLE[lab], label=lab, edgecolor="none")
+        for xx, v in zip(x + (i - 0.5) * w, sx[i]):
+            if v == v:
+                a2.text(xx, v + 0.03, f"{v:.2f}", ha="center", va="bottom", fontsize=FS_SMALL, color=INK2)
+    for yv, txt in ((1.0, "2 copies"), (0.5, "1 copy")):
+        a2.axhline(yv, ls=(0, (3, 2)), lw=0.6, color=GREY, zorder=0)
+        a2.text(1.62, yv, txt, fontsize=FS_SMALL, color=INK2, va="center", ha="left")
+    a2.set_xticks(x); a2.set_xticklabels(["chrX", "chrY"]); a2.set_xlim(-0.55, 1.6)
+    a2.set_ylabel("Depth relative to autosomes")
     notes, rel, cv = [], None, None
     if pairs:
         p = read_tsv(pairs)
@@ -248,8 +245,10 @@ def qc(a):
         notes.append(f"Tumor contamination {100 * cv:.2f}% (≤ {100 * a.max_contamination:g}%: {ok})")
     else:
         print(f"note: {a.tumor}.contamination.table not found; contamination left out")
+    top = np.nanmax(np.array(sx, dtype=float))
+    a2.set_ylim(0, max(1.55, top + 0.4))
     if notes:
-        a2.text(-0.05, -0.50, "\n".join(notes), transform=a2.transAxes, fontsize=FS_SMALL, va="top", ha="left",
+        a2.text(0.04, 0.99, "\n".join(notes), transform=a2.transAxes, fontsize=FS_SMALL, va="top", ha="left",
                 color=INK2, linespacing=1.5)
     a2.legend(loc="upper left", bbox_to_anchor=(-0.05, -0.24), ncol=2, handlelength=1.0)
     a2.set_title("Sex, identity and contamination", loc="left"); letter(a2, "C")

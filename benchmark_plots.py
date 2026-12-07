@@ -284,90 +284,68 @@ def fusion_events(path):
     return found, missed, len(r)
 
 
-def fusion_matrix_panel(ax, found, missed, annotated):
-    """one row per reference fusion: which callers found it, FusionInspector support, tier; misses with reason"""
-    ann = {}
-    if annotated:
-        rows_ = [l.rstrip("\n").split("\t") for l in open(annotated) if l.strip() and not l.startswith("#")]
-        hdr = rows_[0]; ix = {h: i for i, h in enumerate(hdr)}
-        for f in rows_[1:]:
-            g = lambda c: f[ix[c]] if c in ix and ix[c] < len(f) else ""
-            key = "--".join(sorted(g("FusionName").upper().split("--")))
-            ann[key] = dict(callers=set(g("Callers").split(",")) - {""}, fi=g("FI_Confirmed") == "yes")
-    callers = [("arriba", "Arriba"), ("starfusion", "STAR-Fusion"), ("fusioncatcher", "FusionCatcher")]
-    tiers = {"KNOWN_ONCOGENIC": "Known oncogenic", "LIKELY_ONCOGENIC": "Likely oncogenic", "KNOWN_LOW_SUPPORT": "Known, low support",
-             "VUS": "VUS", "LOW_CONFIDENCE": "Low confidence", "LIKELY_ARTIFACT": "Likely artefact"}
-    recs = []
-    for r in found.itertuples():
-        a_ = ann.get("--".join(sorted(str(r.matched_call).upper().split("--"))), {})
-        recs.append((r.truth_fusion, r.SV_type, a_.get("callers", set()), a_.get("fi", False),
-                     tiers.get(r.TIER, r.TIER or "."), True))
-    recs.sort(key=lambda z: (-len(z[2]), z[0]))
-    miss = sorted(((r.truth_fusion, r.SV_type, set(), False, r.reason, False) for r in missed.itertuples()),
-                  key=lambda z: (z[4], z[0]))
-    recs += miss
-    n = len(recs)
-    cx = {k: i for i, (k, _) in enumerate(callers)}
-    xFI, xT, xS, xG = len(callers) + 0.2, len(callers) + 1.0, len(callers) + 5.8, len(callers) + 7.7
-    for y, (name, svt, cs, fi, tier, ok) in enumerate(recs):
-        if y % 2 == 0:
-            ax.axhspan(y - 0.5, y + 0.5, color=BAND, lw=0, zorder=0)
-        for k, i in cx.items():
-            on = k in cs
-            ax.plot(i, y, "o", ms=5.2 if on else 3.2, color=BLUE if on else GRID, mec="white" if on else GRID,
-                    mew=0.6, zorder=3)
-        if len(cs) > 1:
-            xs = sorted(cx[k] for k in cs)
-            ax.plot([xs[0], xs[-1]], [y, y], color=BLUE, lw=1.0, zorder=2)
-        if ok:
-            if fi:
-                ax.plot(xFI, y, "D", ms=3.6, color=INK, zorder=3)
-            else:
-                ax.text(xFI, y, "–", ha="center", va="center", fontsize=FS_SMALL, color=INK2)
-        ax.text(xT, y, tier, ha="left", va="center", fontsize=FS_SMALL, color=INK if ok else INK2,
-                style="normal" if ok else "italic")
-        ax.text(-0.7, y, f"{name}", ha="right", va="center", fontsize=FS_SMALL, color=INK if ok else INK2)
-        ax.text(xS, y, svt, ha="left", va="center", fontsize=FS_SMALL, color=INK2)
-    k_ok = sum(1 for z in recs if z[5])
-    ax.axhline(k_ok - 0.5, color=INK2, lw=0.6)
-    ax.text(xG, (k_ok - 1) / 2, f"Recovered\n{k_ok}", ha="center", va="center", fontsize=FS_SMALL, color=BLUE,
-            rotation=90)
-    if n > k_ok:
-        ax.text(xG, (k_ok + n - 1) / 2, f"Missed\n{n - k_ok}", ha="center", va="center", fontsize=FS_SMALL,
-                color=INK2, rotation=90)
-    ax.set_xlim(-6.6, xG + 0.6); ax.set_ylim(n - 0.5, -1.4)
-    for i, (_, lab) in enumerate(callers):
-        ax.text(i, -1.0, lab, rotation=40, ha="left", va="bottom", fontsize=FS_SMALL)
-    ax.text(xFI, -1.0, "FusionInspector", rotation=40, ha="left", va="bottom", fontsize=FS_SMALL)
-    ax.text(xT, -1.0, "Tier / reason missed", ha="left", va="bottom", fontsize=FS_SMALL)
-    ax.text(xS, -1.0, "SV type", ha="left", va="bottom", fontsize=FS_SMALL)
-    ax.text(-0.7, -1.0, "Reference fusion", ha="right", va="bottom", fontsize=FS_SMALL)
-    ax.axis("off")
-    ax.set_title(f"Fusions, HCC1395: {k_ok} of {n} reference events recovered", loc="left", pad=34)
-    ax.plot([], [], "D", ms=3.6, color=INK, label="FusionInspector confirmed")
+def fusion_type_panel(ax, found, missed):
+    order = ["TRA", "INV", "DUP", "INS", "DEL"]
+    types = [s for s in order if s in set(found.SV_type) | set(missed.SV_type)]
+    types += sorted((set(found.SV_type) | set(missed.SV_type)) - set(types))
+    names = {"TRA": "Translocation", "INV": "Inversion", "DUP": "Duplication", "INS": "Insertion", "DEL": "Deletion"}
+    y = np.arange(len(types))[::-1]
+    for yy, s in zip(y, types):
+        f, m = int((found.SV_type == s).sum()), int((missed.SV_type == s).sum())
+        ax.barh(yy, f, height=0.6, color=BLUE, edgecolor="white", lw=1.0)
+        ax.barh(yy, m, left=f, height=0.6, color=GREYS[3], edgecolor="white", lw=1.0)
+        ax.text(f + m + 0.25, yy, f"{f}/{f + m}", va="center", fontsize=6.2, color=INK)
+    ax.set_yticks(y); ax.set_yticklabels([names.get(s, s) for s in types]); ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, max(((found.SV_type == s).sum() + (missed.SV_type == s).sum()) for s in types) + 2)
+    ax.xaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+    ax.set_xlabel("Reference events")
+    ax.legend(handles=[Patch(color=BLUE, label="Recovered"), Patch(color=GREYS[3], label="Missed")],
+              loc="upper left", bbox_to_anchor=(0, -0.2), ncol=2, handlelength=1.0)
+    n = len(found) + len(missed)
+    ax.set_title(f"Fusions, HCC1395\n{len(found)} of {n} recovered", loc="left")
 
 
-def annotated_file(fusion_result):
-    """<sample>_fusions_annotated.tsv of the RNA run: searched in the run folder above benchmark/"""
-    import glob
-    run = os.path.dirname(os.path.dirname(os.path.abspath(fusion_result)))
-    hits = sorted(glob.glob(os.path.join(run, "**", "*_fusions_annotated.tsv"), recursive=True))
-    if len(hits) != 1:
-        die(f"expected one *_fusions_annotated.tsv under {run}, found {len(hits)}; keep fusion_truth_result.tsv in "
-            "<RNA outdir>/benchmark/ (README section 13)")
-    return hits[0]
+def fusion_detail_panel(ax, found, missed):
+    # FUSION_CONSENSUS verdicts: PASS_CONSENSUS (>= fusion_min_callers callers), PASS_KNOWN (1 caller,
+    # known oncogenic pair), REVIEW (1 caller); anything else is shown under its own name
+    names = {"PASS_CONSENSUS": "≥ 2 callers", "PASS_KNOWN": "1 caller, known fusion", "REVIEW": "1 caller"}
+    if "Verdict" not in found.columns:
+        die("fusion result has no Verdict column")
+    counts = found.Verdict.value_counts()
+    order = [v for v in names if v in counts] + sorted(set(counts.index) - set(names))
+    seg = [(names.get(v, v), int(counts[v])) for v in order]
+    groups = []                                            # (row label, [(segment label, n)], colours)
+    groups.append(("Recovered:\ncaller support", seg, LIGHT[:len(seg)]))
+    reasons = ["Two coding genes", "Non-coding partner", "Intergenic breakpoint", "Within one gene"]
+    groups.append(("Missed:\nreference event", [(r, int((missed.reason == r).sum())) for r in reasons
+                                                if (missed.reason == r).any()],
+                   GREYS))
+    for yy, (lab, segs, cols) in zip((1, 0), groups):
+        left = 0
+        for (name, n), col in zip(segs, cols):
+            ax.barh(yy, n, left=left, height=0.6, color=col, edgecolor="white", lw=1.0)
+            ax.text(left + n / 2, yy, str(n), ha="center", va="center", fontsize=6.2,
+                    color="white" if col in (LIGHT[0], GREYS[0], GREYS[1]) else INK)
+            left += n
+    ax.set_yticks([1, 0]); ax.set_yticklabels([g[0] for g in groups]); ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlim(0, max(len(found), len(missed)) + 0.5); ax.set_ylim(-0.6, 1.6)
+    ax.set_xlabel("Reference events")
+    hand = [Patch(color=c, label=n) for g in groups for (n, _), c in zip(g[1], g[2])]
+    ax.legend(handles=hand, loc="upper left", bbox_to_anchor=(0, -0.2), ncol=2, handlelength=1.0,
+              columnspacing=0.8, fontsize=FS_SMALL)
+    ax.set_title("Caller support and\nreasons for misses", loc="left")
 
 
 def combined(a):
     t = read_metrics(a.germline)
     found, missed, nrows = fusion_events(a.fusion)
-    n = len(found) + len(missed)
-    H = max(80, 3.4 * n + 34)
-    fig = plt.figure(figsize=(W - 3 * MM, H * MM))
-    ax = fig.add_axes([0.15, 1 - 75 / H, 0.22, 63 / H]); germline_panel(ax, t); letter(ax, "A", x=-0.62)
-    ax = fig.add_axes([0.45, 0.02, 0.54, 1 - 40 / H]); fusion_matrix_panel(ax, found, missed, annotated_file(a.fusion))
-    ax.text(-0.02, 1 + 36 / (H * (1 - 40 / H)) * 0.0, "", transform=ax.transAxes)
-    fig.text(0.40, 1 - 6 / H, "B", fontsize=9, fontweight="bold", va="top")
+    fig = plt.figure(figsize=(W - 12 * MM, 70 * MM))     # panel letters sit outside the axes
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1, 1], wspace=0.95)
+    ax = fig.add_subplot(gs[0, 0]); germline_panel(ax, t); letter(ax, "A", x=-0.6)
+    ax = fig.add_subplot(gs[0, 1]); fusion_type_panel(ax, found, missed); letter(ax, "B", x=-0.5)
+    ax = fig.add_subplot(gs[0, 2]); fusion_detail_panel(ax, found, missed); letter(ax, "C", x=-0.5)
     save(fig, a.o or "Figure5")
     print(f"fusions: {len(found)} of {len(found) + len(missed)} distinct reference events recovered "
           f"({nrows} reference rows; {nrows - len(found) - len(missed)} share a call)")
