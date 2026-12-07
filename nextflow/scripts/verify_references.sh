@@ -100,6 +100,16 @@ pget() {
     echo "$v"
 }
 
+## Function: msisensor-pro version (e.g. 1.2.0) of the pipeline's msisensor container, else from PATH; empty if neither runs
+msi_version() {
+    local cd cn sif rt
+    cd=$(pget container_dir); cn=$(pget container_msisensor)
+    [ -z "$cn" ] && cn=$(grep -E '^[[:space:]]*container_msisensor[[:space:]]*=' "$NF_CONFIG" 2>/dev/null | head -1 | sed -E "s/.*=[[:space:]]*'([^']+)'.*/\1/")
+    sif="${cd}/${cn}"; rt=$(command -v singularity || command -v apptainer)
+    if [ -n "$cn" ] && [ -s "$sif" ] && [ -n "$rt" ]; then "$rt" exec "$sif" msisensor-pro 2>&1 | grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+'; return; fi
+    command -v msisensor-pro >/dev/null 2>&1 && msisensor-pro 2>&1 | grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+'
+}
+
 ## Function to run an htslib tool natively or in the align container
 tool() { if [ -n "$SIF" ]; then "$RUNTIME" exec $BIND "$SIF" "$@"; else "$@"; fi; }
 
@@ -233,6 +243,24 @@ chk_vcf() {
     s=$(awk -F'\t' 'BEGIN { OFS = "\t" } { print $1, $2 - 1, $2 }' "$TMP/q" | scan_intervals 1)
     ## VCF records may legitimately overlap: drop the overlap count from the verdict, keep order/contigs/bounds
     s=$(echo "$s" | sed 's/overlaps=[0-9]*/overlaps=0/')
+    ## a few records on contigs the reference lacks (ClinVar NT_*, MT; bundle ALT/HLA) are never read by
+    ## region queries: WARN. Most records off the reference means another build or naming (1 vs chr1): FAIL.
+    bad=$(sv "$s" bad_contig); nrec=$(sv "$s" n)
+    if [ "$bad" -gt 0 ] && [ $((bad * 10)) -lt "$nrec" ]; then
+        warn "$key" "$bad of $nrec records on contigs not in the reference (e.g. $(sv "$s" bad_contig_names)): not used by the pipeline"
+        s=$(echo "$s" | sed 's/bad_contig=[0-9]*/bad_contig=0/')
+    fi
+    ## order: GATK reads pileup_variants as an -L interval list (intersected with the targets), so it must be in
+    ## reference order; somalier profiles are arrays in sites-file order, so its sites must keep somalier's own order
+    ## (the 1000 Genomes profiles were extracted with it); every other VCF is read through its index
+    if [ "$(sv "$s" unordered)" -gt 0 ]; then
+        case $key in
+            somalier_sites)  pass "$key" "in somalier's own site order (keep it: the 1000 Genomes profiles use the same order; do not re-sort)" ;;
+            pileup_variants) fail "$key" "not in reference order: its -L intersection with the targets would lose chromosomes - re-sort (bcftools reheader --fai, then bcftools sort)" ;;
+            *)               warn "$key" "not in reference order (e.g. alphabetical chr1, chr10, chr2 ...): harmless, the pipeline reads it through its index" ;;
+        esac
+        s=$(echo "$s" | sed 's/unordered=[0-9]*/unordered=0/')
+    fi
     judge "$key" "$s" 1 WARN "records"
     ## index record count must equal the file (stale index from an older copy of the file)
     nrec=$(sv "$s" n); nidx=$(tool bcftools index -n "$f" 2>/dev/null || true)
@@ -441,9 +469,18 @@ section "CNV, MSI, purity, sample identity"
 v=$(pget msisensor_list)
 if [ -n "$v" ] && present msisensor_list "$v"; then
     head -1 "$v" | grep -q '^chromosome' || fail msisensor_list "first line is not the MSIsensor header"
-    ## columns found by name: MSIsensor / older MSIsensor-pro lists carry repeat_unit_binary before repeat_times
-    head -1 "$v" | grep -qw repeat_unit_binary \
-        && warn msisensor_list "older list format (repeat_unit_binary columns): not written by the msisensor-pro in your container - rebuild it with 'msisensor-pro scan -d <ref_fasta> -o <list>'"
+    ## list format must match the msisensor-pro that reads it: up to 1.2 the list has repeat_unit_binary columns,
+    ## from 1.3 it has not; with the other format msisensor-pro exits 0 and writes no result
+    if head -1 "$v" | grep -qw repeat_unit_binary; then fmt="with repeat_unit_binary (msisensor-pro ≤ 1.2)"; want=old
+    else fmt="without repeat_unit_binary (msisensor-pro ≥ 1.3)"; want=new; fi
+    mv=$(msi_version)
+    if [ -z "$mv" ]; then
+        warn msisensor_list "list format $fmt; could not run msisensor-pro to compare: the list must come from the same msisensor-pro version (the other format gives empty MSI results without an error)"
+    else
+        have=$(echo "$mv" | awk -F. '{ print ($1 > 1 || ($1 == 1 && $2 >= 3)) ? "new" : "old" }')
+        [ "$have" = "$want" ] && pass msisensor_list "list format matches msisensor-pro v$mv" \
+            || fail msisensor_list "list format $fmt, but the pipeline's msisensor-pro is v$mv: MSI results would be empty without an error - rebuild the list with 'msisensor-pro scan -d <ref_fasta> -o <list>' from the msisensor-pro container"
+    fi
     s=$(awk -F'\t' 'BEGIN { OFS = "\t" }
         NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "repeat_unit_length") u = i; if ($i == "repeat_times") t = i }; next }
         { print $1, $2, $2 + $u * $t }' "$v" | scan_intervals 1 | sed 's/unordered=[0-9]*/unordered=0/; s/overlaps=[0-9]*/overlaps=0/')

@@ -744,7 +744,7 @@ Still needed (cannot be downloaded automatically); the params files point at the
   1. $( [ -n "$KIT_ID" ] && echo "capture kit ${KIT_ID}: built under ${R}/capture/${KIT_ID} and set in the DNA params files" \
         || echo "capture-kit files: re-run with --kit <ID> --kit-regions <Regions.bed> --kit-probes <Covered.bed>
      (design BEDs from Agilent SureDesign; SEQC2 demonstration kit S07604624)")
-  2. demonstration FASTQs: bash ${PIPELINE_DIR}/scripts/download_demo_fastq.sh ${DIR}/demo
+  2. demonstration FASTQs: bash ${PIPELINE_DIR}/scripts/download_demo_fastq.sh [--hg002] ${DIR}/demo
      (or set dna_samplesheet / rna_samplesheet and fastq_root to your own data)
   3. optional, set to null until present: CNVkit panel of normals for the kit, VerifyBamID2 resource,
      in-house Mutect2 panel of normals (main_pon.nf, from your normals; README Appendix A, step 4.5)$( [ "$DO_COSMIC" -eq 1 ] || echo ", COSMIC (--cosmic)")$( [ "$DO_ANNOTSV" -eq 1 ] || echo ", AnnotSV annotations")$( [ "$DO_GNOMAD" -eq 1 ] || echo ", gnomAD filtering AF")$( [ "$DO_SALMON" -eq 1 ] || echo ", Salmon transcript FASTA (--no-salmon)")

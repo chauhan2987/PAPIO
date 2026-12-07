@@ -3,7 +3,9 @@
 Which resources each analysis needs, what happens without the optional ones,
 and which require registration. "Required" means `main.nf` refuses to start
 without it for that mode; "optional" means the dependent step is skipped with a
-warning. Run `scripts/check_installation.sh <params.yaml>` to check a setup, and
+warning. Run `scripts/check_installation.sh <params.yaml>` to check a setup,
+`scripts/verify_references.sh [--quick] <params.yaml>` to check that the reference files are complete and match
+the genome (`--quick` in minutes; the full check decompresses every file and takes hours), and
 `scripts/make_reference_manifest.sh <params.yaml>` to record versions and checksums.
 
 All DNA resources are GRCh38 (GDC `GRCh38.d1.vd1`). The RNA arm aligns to the same genome with GENCODE v49

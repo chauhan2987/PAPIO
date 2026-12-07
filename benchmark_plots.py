@@ -14,52 +14,27 @@ usage:
 
 Metrics tables: columns callset type truth TP FP FN recall precision F1 [TP_call] (count_metrics output);
 TP is the truth-side count; precision is computed from call-side counts (TP_call, FP).
-Optional --final-dir <vcfeval_final_pass_main> adds panel F, SNV recall by truth VAF.
-Output: <name>.pdf (vector), <name>.png (300 dpi), <name>.tiff (600 dpi). Needs pandas + matplotlib.
+Panel F (SNV recall by truth VAF) reads vcfeval_final_pass_main/ next to somatic_metrics.tsv.
+Output: PDF (default) or PNG, chosen by the extension of -o (e.g. -o Figure3.png). Needs pandas + matplotlib.
 """
 import argparse, os, re, sys
 import numpy as np, pandas as pd
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from papio_style import (W, MM, INK, INK2, GREY, GRID, BAND, TRUE, FALSE, CALLER, LIGHT, GREYS, FS_SMALL,
+                         letter, save)
 
-MM = 1 / 25.4
-W = 174 * MM                                       # Cell Press full width
-plt.rcParams.update({
-    "font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"],
-    "font.size": 7, "axes.titlesize": 7.5, "axes.labelsize": 7, "xtick.labelsize": 6.5, "ytick.labelsize": 6.5,
-    "legend.fontsize": 6.5, "legend.frameon": False, "axes.linewidth": 0.6,
-    "xtick.major.width": 0.6, "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5,
-    "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42,
-    "savefig.bbox": "tight", "savefig.pad_inches": 0.04})
-# Okabe-Ito (colour-blind safe); every coloured mark is also labelled directly
-BLUE, VERM, GREEN, PINK, ORANGE, SKY = "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"
-INK, INK2, GRID = "#222222", "#5A5A5A", "#E8E8E8"
-CALLERS = [("mutect2_pass", "Mutect2", GREEN, "o"), ("strelka2_pass", "Strelka2", PINK, "s"),
-           ("muse_pass", "MuSE", ORANGE, "^"), ("varscan_pass", "VarScan2", SKY, "v")]
+BLUE, VERM = TRUE, FALSE                           # true / false (shared meaning in all figures)
+CALLERS = [("mutect2_pass", "Mutect2", CALLER["Mutect2"], "o"), ("strelka2_pass", "Strelka2", CALLER["Strelka2"], "s"),
+           ("muse_pass", "MuSE", CALLER["MuSE"], "^"), ("varscan_pass", "VarScan2", CALLER["VarScan2"], "v")]
 STAGES = [("mutect2_raw", "Mutect2\nall calls"), ("mutect2_pass", "Filter-\nMutectCalls"),
-          ("consensus_pass", "Consensus\n(>= 2 callers)"), ("final_pass", "Support\nfilter (final)")]
+          ("consensus_pass", "Consensus\n(≥ 2 callers)"), ("final_pass", "Support\nfilter (final)")]
 
 
 def die(msg):
     sys.exit(f"ERROR: {msg}")
-
-
-def letter(ax, s, x=-0.16, y=1.04):
-    ax.text(x, y, s, transform=ax.transAxes, fontsize=9, fontweight="bold", va="bottom", ha="left")
-
-
-def save(fig, name):
-    for ext, dpi in (("pdf", 300), ("png", 300)):
-        fig.savefig(f"{name}.{ext}", dpi=dpi)
-    try:
-        fig.savefig(f"{name}.tiff", dpi=600, pil_kwargs={"compression": "tiff_lzw"})
-    except Exception:
-        pass
-    plt.close(fig)
-    print(f"wrote {os.path.abspath(name)}.pdf/.png/.tiff")
 
 
 def read_metrics(path):
@@ -86,8 +61,8 @@ def row(t, callset, vtype):
     return r.iloc[0]
 
 
-def vaf_values(path, key="TVAF"):
-    """INFO/<key> of each SNV record (REF and ALT one base) in a vcfeval output VCF"""
+def vaf_values(path, vtype="snv", key="TVAF"):
+    """INFO/<key> of each SNV (REF and ALT one base) or indel record in a vcfeval output VCF"""
     import gzip
     vals = []
     with gzip.open(path, "rt") as fh:
@@ -95,7 +70,8 @@ def vaf_values(path, key="TVAF"):
             if l.startswith("#"):
                 continue
             f = l.split("\t", 8)
-            if len(f[3]) != 1 or any(len(x) != 1 for x in f[4].split(",")):
+            snv = len(f[3]) == 1 and all(len(x) == 1 for x in f[4].split(","))
+            if snv != (vtype == "snv"):
                 continue
             m = re.search(rf"(?:^|;){key}=([^;]+)", f[7])
             if m:
@@ -125,14 +101,14 @@ def pr_panel(ax, t, vtype, title):
             ax.plot(r_[ok], p_[ok], color=GRID, lw=0.7, zorder=0)  # where they are labelled
             i = np.where(ok)[0][-1]
             if True:
-                ax.text(r_[i], p_[i], f" F1 {f1:g}", fontsize=5.3, color="#A8A8A8", va="center", ha="left")
+                ax.text(r_[i], p_[i], f" F1 {f1:g}", fontsize=FS_SMALL, color=INK2, va="center", ha="left")
     for x, y, name, col, mk, ms, kind in pts:
         face = "white" if kind == "cons" else col
         ax.plot(x, y, mk, ms=ms, mfc=face, mec=col if kind != "cons" else INK, mew=1.0, zorder={"caller": 5, "cons": 4, "papio": 3}[kind],
                 clip_on=False, label=f"{name}: {x + 1e-9:.3f} / {y + 1e-9:.3f}")
     ax.set_xlim(lo_x, 1.0); ax.set_ylim(lo_y, 1.0)
     ax.set_xlabel("Recall"); ax.set_ylabel("Precision")
-    ax.set_title(f"{title}  ({int(row(t, 'final_pass_main', vtype).truth):,} truth)", loc="left")
+    ax.set_title(f"{title} ({int(row(t, 'final_pass_main', vtype).truth):,} truth)", loc="left")
     order = {"PAPIO final": 0, "Consensus": 1, "Mutect2": 2, "Strelka2": 3, "MuSE": 4, "VarScan2": 5}
     h, l = ax.get_legend_handles_labels()
     hl = sorted(zip(h, l), key=lambda z: order[z[1].split(":")[0]])
@@ -153,20 +129,28 @@ def stage_panel(ax, t, vtype, title):
         for v, other in ((a_, b_), (b_, a_)):
             up = v >= other
             ax.text(xi, max(v, 0.8) * (1.6 if up else 0.6), f"{v:,}", ha="center",
-                    va="bottom" if up else "top", fontsize=6, color=INK)
+                    va="bottom" if up else "top", fontsize=FS_SMALL, color=INK)
     ax.set_yscale("log"); ax.set_ylim(0.25, max(fp + tp) * 8)
-    ax.set_xticks(x); ax.set_xticklabels([s for _, s in STAGES], fontsize=6)
+    ax.set_xticks(x); ax.set_xticklabels([s for _, s in STAGES], fontsize=FS_SMALL)
     ax.set_xlim(-0.35, len(x) - 0.65)
     ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
     ax.set_ylabel("Count (log scale)")
     ax.set_title(title, loc="left")
 
 
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return np.nan, np.nan
+    p = k / n; d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d; h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return max(0, c - h), min(1, c + h)
+
+
 def loss_panel(ax, t):
     """where the truth variants ended up: reported, or lost at which step"""
-    cats = [("Reported (final PASS)", BLUE), ("Failed support filter", "#6E6E6E"),
-            ("Failed consensus (< 2 callers)", "#9A9A9A"), ("Failed FilterMutectCalls", "#BDBDBD"),
-            ("Not called by Mutect2", "#DEDEDE")]
+    cats = [("Reported (final PASS)", BLUE), ("Failed support filter", GREYS[0]),
+            ("Failed consensus (< 2 callers)", GREYS[1]), ("Failed FilterMutectCalls", GREYS[2]),
+            ("Not called by Mutect2", GREYS[3])]
     counts = []
     for i, (vt, lab) in enumerate((("snps", "SNVs"), ("indels", "Indels"))):
         raw, pas, con, fin = (int(row(t, f"{cs}_main", vt).TP) for cs, _ in STAGES)
@@ -181,8 +165,8 @@ def loss_panel(ax, t):
             w = 100 * v / truth
             ax.barh(y, w, left=left, height=0.58, color=col, edgecolor="white", lw=1.0)
             if w >= 4:
-                ax.text(left + w / 2, y, f"{v:,}", ha="center", va="center", fontsize=6,
-                        color="white" if col in (BLUE, "#6E6E6E") else INK)
+                ax.text(left + w / 2, y, f"{v:,}", ha="center", va="center", fontsize=FS_SMALL,
+                        color="white" if col in (BLUE, GREYS[0]) else INK)
             left += w
     truths = [int(row(t, "final_pass_main", v).truth) for v in ("snps", "indels")]
     ax.set_yticks([1, 0]); ax.set_yticklabels([f"SNVs\n({truths[0]:,})", f"Indels\n({truths[1]:,})"])
@@ -190,33 +174,35 @@ def loss_panel(ax, t):
     ax.set_xlim(0, 100); ax.set_ylim(-0.5, 1.5); ax.set_xlabel("Truth variants (%)")
     ax.spines["left"].set_visible(False)
     ax.legend(handles=[Patch(color=c, label=f"{n}: {a_:,} / {b_:,}") for (n, c), a_, b_ in zip(cats, *counts)],
-              ncol=2, loc="upper left", bbox_to_anchor=(-0.02, -0.32), handlelength=1.0, columnspacing=1.0, fontsize=6,
+              ncol=2, loc="upper left", bbox_to_anchor=(-0.02, -0.32), handlelength=1.0, columnspacing=1.0, fontsize=FS_SMALL,
               title="SNVs / indels", title_fontsize=6.2, alignment="left")
     ax.set_title("Fate of the truth variants", loc="left")
 
 
-def vaf_panel(ax, d):
-    """SNV recall of the final call set by truth tumour VAF (INFO/TVAF of the SEQC2 truth records)"""
-    tp, fn = (vaf_values(os.path.join(d, f)) for f in ("tp-baseline.vcf.gz", "fn.vcf.gz"))
+def vaf_panel(ax, d, vtype, title):
+    """final-call recall by truth tumour VAF (INFO/TVAF of the SEQC2 truth records), 95% Wilson intervals"""
+    tp, fn = (vaf_values(os.path.join(d, f), vtype) for f in ("tp-baseline.vcf.gz", "fn.vcf.gz"))
     if not tp and not fn:
-        die(f"no INFO/TVAF on SNV records in {d}/tp-baseline.vcf.gz or fn.vcf.gz")
-    edges = [0, 0.05, 0.10, 0.20, 0.40, 1.0001]; labs = ["< 5", "5-10", "10-20", "20-40", ">= 40"]
-    t, f = np.histogram(tp, bins=edges)[0], np.histogram(fn, bins=edges)[0]
-    n = t + f
-    rec = np.where(n > 0, t / np.maximum(n, 1), np.nan)
+        die(f"no INFO/TVAF on {vtype} records in {d}/tp-baseline.vcf.gz or fn.vcf.gz")
+    edges = [0, 0.05, 0.10, 0.20, 0.40, 1.0001]; labs = ["< 5", "5–10", "10–20", "20–40", "≥ 40"]
+    t_, f_ = np.histogram(tp, bins=edges)[0], np.histogram(fn, bins=edges)[0]
+    n = t_ + f_
     x = np.arange(len(labs))
-    ax.bar(x, 100 * rec, 0.62, color=BLUE, edgecolor="none")
-    for xi, k, m, r in zip(x, t, n, rec):
-        ax.text(xi, 100 * (r if r == r else 0) + 2, f"{100 * r:.0f}%\n{k}/{m}" if m else "0/0", ha="center",
-                va="bottom", fontsize=5.6, color=INK2, linespacing=1.1)
-    ax.set_xticks(x); ax.set_xticklabels(labs); ax.tick_params(axis="x", length=0)
-    ax.set_ylim(0, 115); ax.set_yticks([0, 25, 50, 75, 100]); ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+    for xi, k, m in zip(x, t_, n):
+        if m == 0:
+            ax.text(xi, 3, "no\nvariants", ha="center", va="bottom", fontsize=FS_SMALL, color=INK2)
+            continue
+        lo, hi = wilson(k, m); r = k / m
+        ax.add_patch(plt.Rectangle((xi - 0.3, 0), 0.6, 100 * r, color=BLUE, alpha=0.18, lw=0))
+        ax.vlines(xi, 100 * lo, 100 * hi, color=BLUE, lw=1.4, zorder=3)
+        ax.plot(xi, 100 * r, "o", ms=5, color=BLUE, mec="white", mew=0.7, zorder=4)
+        ax.text(xi, 100 * hi + 3, f"{100 * r:.0f}%\n{k}/{m}", ha="center", va="bottom", fontsize=FS_SMALL,
+                color=INK2, linespacing=1.1)
+    ax.set_xticks(x); ax.set_xticklabels(labs); ax.tick_params(axis="x", length=0); ax.set_xlim(-0.6, len(labs) - 0.4)
+    ax.set_ylim(0, 125); ax.set_yticks([0, 25, 50, 75, 100]); ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
     ax.set_xlabel("Truth tumour VAF (%)"); ax.set_ylabel("Recall (%)")
-    ax.set_title("Final SNV recall by allele fraction", loc="left")
-    print("recall by VAF bin: " + ", ".join(f"{l}%: {k}/{m}" for l, k, m in zip(labs, t, n)))
-    if sum(n) != int(row_cache["snv_truth"]):
-        print(f"note: {sum(n)} SNVs with TVAF vs {row_cache['snv_truth']} truth SNVs in the table "
-              "(records without TVAF are left out)")
+    ax.set_title(title, loc="left")
+    print(f"{vtype} recall by VAF bin: " + ", ".join(f"{l}%: {k}/{m}" for l, k, m in zip(labs, t_, n)))
 
 
 row_cache = {}
@@ -224,7 +210,7 @@ row_cache = {}
 
 def somatic(a):
     t = read_metrics(a.somatic)
-    fig = plt.figure(figsize=(W, 175 * MM))
+    fig = plt.figure(figsize=(W - 3 * MM, 175 * MM))    # panel letters sit outside the axes
     # explicit layout (figure fractions) so the gaps between panel rows are even
     L, R, Wd = 0.08, 0.58, 0.39
     ax = fig.add_axes([L, 0.735, Wd, 0.235]); pr_panel(ax, t, "snps", "SNVs"); letter(ax, "A")
@@ -232,12 +218,12 @@ def somatic(a):
     ax = fig.add_axes([L, 0.385, Wd, 0.17]); stage_panel(ax, t, "snps", "SNVs after each step"); letter(ax, "C")
     ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.45))
     ax = fig.add_axes([R, 0.385, Wd, 0.17]); stage_panel(ax, t, "indels", "Indels after each step"); letter(ax, "D")
-    if a.final_dir:
-        ax = fig.add_axes([L, 0.115, Wd, 0.165]); loss_panel(ax, t); letter(ax, "E", x=-0.16, y=1.1)
-        row_cache["snv_truth"] = row(t, "final_pass_main", "snps").truth
-        ax = fig.add_axes([R, 0.115, Wd, 0.165]); vaf_panel(ax, a.final_dir); letter(ax, "F", x=-0.2, y=1.1)
-    else:
-        ax = fig.add_axes([L, 0.155, 0.89, 0.125]); loss_panel(ax, t); letter(ax, "E", x=-0.07, y=1.1)
+    ax = fig.add_axes([L, 0.115, Wd, 0.165]); loss_panel(ax, t); letter(ax, "E", x=-0.16, y=1.1)
+    final_dir = os.path.join(os.path.dirname(os.path.abspath(a.somatic)), "vcfeval_final_pass_main")
+    if not os.path.isfile(os.path.join(final_dir, "tp-baseline.vcf.gz")):
+        die(f"{final_dir}/tp-baseline.vcf.gz not found: run README section 11.5 (score_somatic final_pass) first")
+    ax = fig.add_axes([R, 0.115, Wd, 0.165]); vaf_panel(ax, final_dir, "snv", "Final SNV recall by allele fraction")
+    letter(ax, "F", x=-0.2, y=1.1)
     save(fig, a.o or "Figure3")
     f = row(t, "final_pass_main", "snps"); g = row(t, "final_pass_main", "indels")
     print(f"final SNV recall {f.recall:.3f} precision {f.precision:.3f} | indel recall {g.recall:.3f} "
@@ -267,13 +253,13 @@ def germline_panel(ax, t):
     y = np.arange(len(rows))[::-1]
     for yy, (lab, vb, va) in zip(y, rows):
         ax.annotate("", xy=(va, yy), xytext=(vb, yy),
-                    arrowprops=dict(arrowstyle="-|>", color="#9A9A9A", lw=1.0, mutation_scale=7,
+                    arrowprops=dict(arrowstyle="-|>", color=GREY, lw=1.0, mutation_scale=7,
                                     shrinkA=3.5, shrinkB=3.5))
         ax.plot(vb, yy, "o", ms=5.5, mfc="white", mec=INK, mew=1.0, zorder=3)
         ax.plot(va, yy, "o", ms=5.5, color=INK, zorder=4)
     lo = np.floor((min(min(r[1], r[2]) for r in rows) - 0.03) * 20) / 20
     ax.set_xlim(max(0, lo), 1.0); ax.set_ylim(-0.6, len(rows) - 0.4)
-    ax.set_yticks(y); ax.set_yticklabels([f"{r[0]}\n{r[1] + 1e-9:.3f} ->{r[2] + 1e-9:.3f}" for r in rows], fontsize=6.3)
+    ax.set_yticks(y); ax.set_yticklabels([f"{r[0]}\n{r[1] + 1e-9:.3f} → {r[2] + 1e-9:.3f}" for r in rows], fontsize=6.3)
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
     ax.xaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
@@ -298,68 +284,90 @@ def fusion_events(path):
     return found, missed, len(r)
 
 
-def fusion_type_panel(ax, found, missed):
-    order = ["TRA", "INV", "DUP", "INS", "DEL"]
-    types = [s for s in order if s in set(found.SV_type) | set(missed.SV_type)]
-    types += sorted((set(found.SV_type) | set(missed.SV_type)) - set(types))
-    names = {"TRA": "Translocation", "INV": "Inversion", "DUP": "Duplication", "INS": "Insertion", "DEL": "Deletion"}
-    y = np.arange(len(types))[::-1]
-    for yy, s in zip(y, types):
-        f, m = int((found.SV_type == s).sum()), int((missed.SV_type == s).sum())
-        ax.barh(yy, f, height=0.6, color=BLUE, edgecolor="white", lw=1.0)
-        ax.barh(yy, m, left=f, height=0.6, color="#D0D0D0", edgecolor="white", lw=1.0)
-        ax.text(f + m + 0.25, yy, f"{f}/{f + m}", va="center", fontsize=6.2, color=INK)
-    ax.set_yticks(y); ax.set_yticklabels([names.get(s, s) for s in types]); ax.tick_params(axis="y", length=0)
-    ax.spines["left"].set_visible(False)
-    ax.set_xlim(0, max(((found.SV_type == s).sum() + (missed.SV_type == s).sum()) for s in types) + 2)
-    ax.xaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
-    ax.set_xlabel("Reference events")
-    ax.legend(handles=[Patch(color=BLUE, label="Recovered"), Patch(color="#D0D0D0", label="Missed")],
-              loc="upper left", bbox_to_anchor=(0, -0.2), ncol=2, handlelength=1.0)
-    n = len(found) + len(missed)
-    ax.set_title(f"Fusions, HCC1395\n{len(found)} of {n} recovered", loc="left")
+def fusion_matrix_panel(ax, found, missed, annotated):
+    """one row per reference fusion: which callers found it, FusionInspector support, tier; misses with reason"""
+    ann = {}
+    if annotated:
+        rows_ = [l.rstrip("\n").split("\t") for l in open(annotated) if l.strip() and not l.startswith("#")]
+        hdr = rows_[0]; ix = {h: i for i, h in enumerate(hdr)}
+        for f in rows_[1:]:
+            g = lambda c: f[ix[c]] if c in ix and ix[c] < len(f) else ""
+            key = "--".join(sorted(g("FusionName").upper().split("--")))
+            ann[key] = dict(callers=set(g("Callers").split(",")) - {""}, fi=g("FI_Confirmed") == "yes")
+    callers = [("arriba", "Arriba"), ("starfusion", "STAR-Fusion"), ("fusioncatcher", "FusionCatcher")]
+    tiers = {"KNOWN_ONCOGENIC": "Known oncogenic", "LIKELY_ONCOGENIC": "Likely oncogenic", "KNOWN_LOW_SUPPORT": "Known, low support",
+             "VUS": "VUS", "LOW_CONFIDENCE": "Low confidence", "LIKELY_ARTIFACT": "Likely artefact"}
+    recs = []
+    for r in found.itertuples():
+        a_ = ann.get("--".join(sorted(str(r.matched_call).upper().split("--"))), {})
+        recs.append((r.truth_fusion, r.SV_type, a_.get("callers", set()), a_.get("fi", False),
+                     tiers.get(r.TIER, r.TIER or "."), True))
+    recs.sort(key=lambda z: (-len(z[2]), z[0]))
+    miss = sorted(((r.truth_fusion, r.SV_type, set(), False, r.reason, False) for r in missed.itertuples()),
+                  key=lambda z: (z[4], z[0]))
+    recs += miss
+    n = len(recs)
+    cx = {k: i for i, (k, _) in enumerate(callers)}
+    xFI, xT, xS, xG = len(callers) + 0.2, len(callers) + 1.0, len(callers) + 5.8, len(callers) + 7.7
+    for y, (name, svt, cs, fi, tier, ok) in enumerate(recs):
+        if y % 2 == 0:
+            ax.axhspan(y - 0.5, y + 0.5, color=BAND, lw=0, zorder=0)
+        for k, i in cx.items():
+            on = k in cs
+            ax.plot(i, y, "o", ms=5.2 if on else 3.2, color=BLUE if on else GRID, mec="white" if on else GRID,
+                    mew=0.6, zorder=3)
+        if len(cs) > 1:
+            xs = sorted(cx[k] for k in cs)
+            ax.plot([xs[0], xs[-1]], [y, y], color=BLUE, lw=1.0, zorder=2)
+        if ok:
+            if fi:
+                ax.plot(xFI, y, "D", ms=3.6, color=INK, zorder=3)
+            else:
+                ax.text(xFI, y, "–", ha="center", va="center", fontsize=FS_SMALL, color=INK2)
+        ax.text(xT, y, tier, ha="left", va="center", fontsize=FS_SMALL, color=INK if ok else INK2,
+                style="normal" if ok else "italic")
+        ax.text(-0.7, y, f"{name}", ha="right", va="center", fontsize=FS_SMALL, color=INK if ok else INK2)
+        ax.text(xS, y, svt, ha="left", va="center", fontsize=FS_SMALL, color=INK2)
+    k_ok = sum(1 for z in recs if z[5])
+    ax.axhline(k_ok - 0.5, color=INK2, lw=0.6)
+    ax.text(xG, (k_ok - 1) / 2, f"Recovered\n{k_ok}", ha="center", va="center", fontsize=FS_SMALL, color=BLUE,
+            rotation=90)
+    if n > k_ok:
+        ax.text(xG, (k_ok + n - 1) / 2, f"Missed\n{n - k_ok}", ha="center", va="center", fontsize=FS_SMALL,
+                color=INK2, rotation=90)
+    ax.set_xlim(-6.6, xG + 0.6); ax.set_ylim(n - 0.5, -1.4)
+    for i, (_, lab) in enumerate(callers):
+        ax.text(i, -1.0, lab, rotation=40, ha="left", va="bottom", fontsize=FS_SMALL)
+    ax.text(xFI, -1.0, "FusionInspector", rotation=40, ha="left", va="bottom", fontsize=FS_SMALL)
+    ax.text(xT, -1.0, "Tier / reason missed", ha="left", va="bottom", fontsize=FS_SMALL)
+    ax.text(xS, -1.0, "SV type", ha="left", va="bottom", fontsize=FS_SMALL)
+    ax.text(-0.7, -1.0, "Reference fusion", ha="right", va="bottom", fontsize=FS_SMALL)
+    ax.axis("off")
+    ax.set_title(f"Fusions, HCC1395: {k_ok} of {n} reference events recovered", loc="left", pad=34)
+    ax.plot([], [], "D", ms=3.6, color=INK, label="FusionInspector confirmed")
 
 
-def fusion_detail_panel(ax, found, missed):
-    # FUSION_CONSENSUS verdicts: PASS_CONSENSUS (>= fusion_min_callers callers), PASS_KNOWN (1 caller,
-    # known oncogenic pair), REVIEW (1 caller); anything else is shown under its own name
-    names = {"PASS_CONSENSUS": ">= 2 callers", "PASS_KNOWN": "1 caller, known fusion", "REVIEW": "1 caller"}
-    if "Verdict" not in found.columns:
-        die("fusion result has no Verdict column")
-    counts = found.Verdict.value_counts()
-    order = [v for v in names if v in counts] + sorted(set(counts.index) - set(names))
-    seg = [(names.get(v, v), int(counts[v])) for v in order]
-    groups = []                                            # (row label, [(segment label, n)], colours)
-    groups.append(("Recovered:\ncaller support", seg, [BLUE, SKY, "#A9CBE3", "#D6E6F2"][:len(seg)]))
-    reasons = ["Two coding genes", "Non-coding partner", "Intergenic breakpoint", "Within one gene"]
-    groups.append(("Missed:\nreference event", [(r, int((missed.reason == r).sum())) for r in reasons
-                                                if (missed.reason == r).any()],
-                   ["#5E5E5E", "#878787", "#ADADAD", "#D0D0D0"]))
-    for yy, (lab, segs, cols) in zip((1, 0), groups):
-        left = 0
-        for (name, n), col in zip(segs, cols):
-            ax.barh(yy, n, left=left, height=0.6, color=col, edgecolor="white", lw=1.0)
-            ax.text(left + n / 2, yy, str(n), ha="center", va="center", fontsize=6.2,
-                    color="white" if col in (BLUE, "#5E5E5E", "#878787") else INK)
-            left += n
-    ax.set_yticks([1, 0]); ax.set_yticklabels([g[0] for g in groups]); ax.tick_params(axis="y", length=0)
-    ax.spines["left"].set_visible(False)
-    ax.set_xlim(0, max(len(found), len(missed)) + 0.5); ax.set_ylim(-0.6, 1.6)
-    ax.set_xlabel("Reference events")
-    hand = [Patch(color=c, label=n) for g in groups for (n, _), c in zip(g[1], g[2])]
-    ax.legend(handles=hand, loc="upper left", bbox_to_anchor=(0, -0.2), ncol=2, handlelength=1.0,
-              columnspacing=0.8, fontsize=6)
-    ax.set_title("Caller support and\nreasons for misses", loc="left")
+def annotated_file(fusion_result):
+    """<sample>_fusions_annotated.tsv of the RNA run: searched in the run folder above benchmark/"""
+    import glob
+    run = os.path.dirname(os.path.dirname(os.path.abspath(fusion_result)))
+    hits = sorted(glob.glob(os.path.join(run, "**", "*_fusions_annotated.tsv"), recursive=True))
+    if len(hits) != 1:
+        die(f"expected one *_fusions_annotated.tsv under {run}, found {len(hits)}; keep fusion_truth_result.tsv in "
+            "<RNA outdir>/benchmark/ (README section 13)")
+    return hits[0]
 
 
 def combined(a):
     t = read_metrics(a.germline)
     found, missed, nrows = fusion_events(a.fusion)
-    fig = plt.figure(figsize=(W, 70 * MM))
-    gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1, 1], wspace=0.95)
-    ax = fig.add_subplot(gs[0, 0]); germline_panel(ax, t); letter(ax, "A", x=-0.6)
-    ax = fig.add_subplot(gs[0, 1]); fusion_type_panel(ax, found, missed); letter(ax, "B", x=-0.5)
-    ax = fig.add_subplot(gs[0, 2]); fusion_detail_panel(ax, found, missed); letter(ax, "C", x=-0.5)
+    n = len(found) + len(missed)
+    H = max(80, 3.4 * n + 34)
+    fig = plt.figure(figsize=(W - 3 * MM, H * MM))
+    ax = fig.add_axes([0.15, 1 - 75 / H, 0.22, 63 / H]); germline_panel(ax, t); letter(ax, "A", x=-0.62)
+    ax = fig.add_axes([0.45, 0.02, 0.54, 1 - 40 / H]); fusion_matrix_panel(ax, found, missed, annotated_file(a.fusion))
+    ax.text(-0.02, 1 + 36 / (H * (1 - 40 / H)) * 0.0, "", transform=ax.transAxes)
+    fig.text(0.40, 1 - 6 / H, "B", fontsize=9, fontweight="bold", va="top")
     save(fig, a.o or "Figure5")
     print(f"fusions: {len(found)} of {len(found) + len(missed)} distinct reference events recovered "
           f"({nrows} reference rows; {nrows - len(found) - len(missed)} share a call)")
@@ -372,7 +380,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("somatic"); p.add_argument("--somatic", required=True); p.add_argument("-o")
-    p.add_argument("--final-dir", help="vcfeval folder of the final call set (adds panel F, recall by truth VAF)")
     p = sp.add_parser("combined"); p.add_argument("--germline", required=True)
     p.add_argument("--fusion", required=True); p.add_argument("-o")
     a = ap.parse_args()

@@ -2,16 +2,18 @@
 #------------------------------------------------------------------------------
 # Author : Pankaj Chauhan
 # Date   : 2026-11-12
-# Purpose: Download the PAPIO demonstration FASTQs from ENA, verify their MD5
-#          checksums, and write ready-to-use samplesheets.
+# Purpose: Download the PAPIO demonstration FASTQs (ENA; HG002 from Novogene),
+#          verify their MD5 checksums, and write ready-to-use samplesheets.
 #
 #   DNA (SEQC2 WES, Agilent SureSelect V6+UTR):
 #     SRR7890883  HCC1395   tumor  -> sample_type DT
 #     SRR7890874  HCC1395BL normal  -> sample_type DN
 #   RNA (bulk RNA-seq):
 #     SRR9134735  HCC1395            -> sample_type RN
+#   Germline benchmark (optional, --hg002; Novogene, Agilent SureSelect V6):
+#     HG002_novogene_wes_18g_rep1        -> sample_type DN (about 36 GB)
 #
-# Usage  : bash download_demo_fastq.sh <out_dir> [patient_id] [rna_patient_id]
+# Usage  : bash download_demo_fastq.sh [--hg002] <out_dir> [patient_id] [rna_patient_id]
 #          patient_id defaults to 'valid1' (tumor and normal share it, which is
 #          how PAPIO pairs them: <patient_id>_T / _N). The RNA is a separate study
 #          and gets its own patient_id, 'rna' by default (<rna_patient_id>_R).
@@ -20,6 +22,7 @@
 #          <out_dir>/samplesheets/dna_somatic.csv   tumor + normal
 #          <out_dir>/samplesheets/dna_germline.csv  normal only
 #          <out_dir>/samplesheets/rna_fusion.csv    RNA
+#          <out_dir>/samplesheets/hg002_germline.csv  HG002 (with --hg002)
 #
 # Needs  : curl, wget, md5sum. Re-running is safe: finished files whose MD5
 #          matches are skipped, partial files are resumed.
@@ -27,9 +30,17 @@
 set -euo pipefail
 
 ###### GLOBAL VARIABLES
-OUT_DIR=${1:?usage: download_demo_fastq.sh <out_dir> [patient_id]}
-PATIENT_ID=${2:-valid1}
-RNA_PATIENT_ID=${3:-rna}
+HG002=0
+ARGS=()
+for a in "$@"; do
+    case "$a" in
+        --hg002) HG002=1 ;;
+        *)       ARGS+=("$a") ;;
+    esac
+done
+OUT_DIR=${ARGS[0]:?usage: download_demo_fastq.sh [--hg002] <out_dir> [patient_id] [rna_patient_id]}
+PATIENT_ID=${ARGS[1]:-valid1}
+RNA_PATIENT_ID=${ARGS[2]:-rna}
 FASTQ_DIR="${OUT_DIR}/fastq"
 SHEET_DIR="${OUT_DIR}/samplesheets"
 ENA_API="https://www.ebi.ac.uk/ena/portal/api/filereport"
@@ -39,6 +50,11 @@ HEADER="patient_id,sex,tumor_type,batch,sample_type,run_num,flowcell,lane_num,ch
 RUNS="SRR7890883 DT 0 BRCA IL_1
 SRR7890874 DN 0 BRCA IL_1
 SRR9134735 RN 0 BRCA IL_1"
+
+## HG002 exome (Novogene demonstration data; not in ENA): url  md5 (from the Novogene MD5 file)
+NOVO="https://hweu-ld.oss-eu-west-1.aliyuncs.com/demo"
+HG002_FILES="${NOVO}/20190605124639/HG002_novogene_wes_18g_rep1_R1.fq.gz e5b9d4718532b901b461d3424b0b215f
+${NOVO}/20190605124722/HG002_novogene_wes_18g_rep1_R2.fq.gz e46f53a0cf62fd8b9634a6a1493ed667"
 
 mkdir -p "$FASTQ_DIR" "$SHEET_DIR"
 
@@ -62,7 +78,8 @@ fetch_verified() {
         echo "  ok (already present): $(basename "$dest")"
         return 0
     fi
-    wget -c -q --show-progress -O "$dest" "https://${url}"
+    case "$url" in http*) ;; *) url="https://${url}" ;; esac   # ENA gives host/path only
+    wget -c -q --show-progress -O "$dest" "$url"
     if [ "$(md5sum "$dest" | cut -d' ' -f1)" != "$md5" ]; then
         echo "ERROR: MD5 mismatch for $dest - delete it and re-run." >&2
         exit 1
@@ -109,8 +126,17 @@ while read -r RUN TYPE SEX TUMOR BATCH; do
     esac
 done <<< "$RUNS"
 
+## HG002 germline benchmark sample (optional)
+if [ "$HG002" = 1 ]; then
+    echo "== HG002 (Novogene WES, rep1)"
+    while read -r URL MD5; do fetch_verified "$URL" "$MD5"; done <<< "$HG002_FILES"
+    { echo "$HEADER"
+      echo "hg002,1,NA,NOVO_1,DN,HG002_rep1,HG002_rep1,1,001,HG002_novogene_wes_18g_rep1_R1.fq.gz,HG002_novogene_wes_18g_rep1_R2.fq.gz"
+    } > "${SHEET_DIR}/hg002_germline.csv"     # as README "Samplesheets"
+fi
+
 echo
 echo "Done."
 echo "  params.fastq_root      : $(CDPATH='' builtin cd "$FASTQ_DIR" >/dev/null && builtin pwd -P)"
-echo "  params.dna_samplesheet : $(CDPATH='' builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/dna_somatic.csv   (germline: dna_germline.csv)"
+echo "  params.dna_samplesheet : $(CDPATH='' builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/dna_somatic.csv   (germline: dna_germline.csv$( [ "$HG002" = 1 ] && echo '; HG002: hg002_germline.csv'))"
 echo "  params.rna_samplesheet : $(CDPATH='' builtin cd "$SHEET_DIR" >/dev/null && builtin pwd -P)/rna_fusion.csv"

@@ -77,18 +77,22 @@ genomics_pipeline/
 |   |-- params/               # ready-made params files: somatic, germline, rna_fusion
 |   |-- scripts/              # run by the user, not the pipeline: check_installation.sh, download_demo_fastq.sh,
 |   |                         #   compare_to_expected.sh, make_reference_manifest.sh, make_demo_subset.sh,
-|   |                         #   make_test_bundle.sh, prepare_gnomad_faf.sh, gtf_to_transcripts.sh
+|   |                         #   make_test_bundle.sh, prepare_gnomad_faf.sh, gtf_to_transcripts.sh,
+|   |                         #   verify_references.sh
 |   |-- docs/                 # RESOURCES.md (resources and compute), DEMO.md (test run and full benchmark)
 |   |-- tests/expected/       # expected outputs of the test run
 |   |                         # optional PoN builder: main_pon.nf + components_pon.nf + pon.config (Appendix A, step 4.5)
+|-- papio_style.py            # shared colours, fonts and figure size for all plotting scripts
 |-- make_figures.py           # Figures 2 and 4 (Appendix B, step 14)
 |-- benchmark_plots.py        # Figures 3 and 5 (Appendix B, step 14)
 |-- trace_table.py            # Table 1, resource use (Appendix B, step 14)
+|-- consensus_sets.sh         # per-variant table, consensus modes vs callers (Appendix B, step 11.7)
+|-- make_figS_consensus.py    # Supplementary Figure S1 (Appendix B, step 14)
 |-- fusion_truth_match.py     # fusion calls vs a published list (Appendix B, step 13)
 |-- make_refflat.py           # refFlat for Picard RNA metrics (Appendix A, section 8.6)
 |-- containers/               # Singularity images (*.sif)
 |-- references/               # reference data (Appendix A; same layout as setup.sh --full)
-|-- demo/                     # demonstration FASTQs + samplesheets (nextflow/scripts/download_demo_fastq.sh demo)
+|-- demo/                     # demonstration FASTQs + samplesheets (nextflow/scripts/download_demo_fastq.sh [--hg002] demo)
 |-- runs/                     # work_root / outdir of the runs (nextflow/params/*.yaml)
 |-- README.md
 ```
@@ -153,6 +157,11 @@ and re-run setup to rebuild its coverage BED. With the Salmon, TRUST4 and HERV r
 Salmon, TRUST4 and Telescope; set `salmon_transcripts`, `trust4_ref_dir` or `telescope_gtf` to null to skip them.
 `bash nextflow/scripts/make_reference_manifest.sh
 <params.yaml> <out.tsv>` records the version and checksum of each resource used in a run.
+`bash nextflow/scripts/verify_references.sh [--quick] <params.yaml> [...]` checks that every resource named in the
+params files is complete and matches the genome: truncated or corrupt files, missing or stale indexes, contig names
+and lengths, BED order and bounds, chromosomes without records. `--quick` reads headers, end-of-file markers and
+indexes (minutes); without it every file is also decompressed and parsed (hours with gnomAD and the VEP cache, so
+submit it as a job). It writes a TSV report and exits with 1 if anything fails.
 
 ## Containers
 
@@ -219,7 +228,7 @@ valid1,0,BRCA,IL_1,DN,SRR7890874,SRR7890874,1,001,SRR7890874_1.fastq.gz,SRR78908
 valid1,0,BRCA,IL_1,DT,SRR7890883,SRR7890883,1,001,SRR7890883_1.fastq.gz,SRR7890883_2.fastq.gz
 ```
 
-Germline demonstration (GIAB HG002; `analysis: germline`):
+Germline demonstration (GIAB HG002; `analysis: germline`; written as hg002_germline.csv by download_demo_fastq.sh --hg002`):
 
 ```
 patient_id,sex,tumor_type,batch,sample_type,run_num,flowcell,lane_num,chunk,read1,read2
@@ -255,7 +264,7 @@ start_at:               mapping         # mapping | markdup | metrics | bqsr | v
 stop_at:                classification
 allow_param_change_on_resume: true  # -resume after a parameter change: true = warn and continue; false = stop
 write_manifest:         true
-preflight_references:   true            # check references before any job is submitted (build, contig names, BED order)
+preflight_references:   true            # check references at the start of the run (build, contig names, BED order)
 
 # ---------------- Input / output ----------------
 pipeline_root:          ${projectDir}/..               # repository root (genomics_pipeline/); ${projectDir} = its nextflow/ folder
@@ -1265,9 +1274,6 @@ zcat $GTF | awk -F'\t' '$3=="gene" && $1 ~ /^([0-9]+|X|Y|MT)$/ {
     printf "%s\t%d\t%d\t%s\t%s\n", chr, $4-1, $5, sym, id }' \
   | ref_sort > $R/annotation/ensembl115_genes.bed
 
-# merge overlapping intervals of a sorted BED
-merge3() { awk 'BEGIN{OFS="\t"} {if($1==c && $2<=e){if($3>e)e=$3} else {if(c!="")print c,s,e; c=$1;s=$2;e=$3}} END{if(c!="")print c,s,e}'; }
-
 # tmb_coding_bed: MANE Select coding exons, merged
 zcat $GTF | awk -F'\t' 'BEGIN{OFS="\t"} $3=="CDS" && $9 ~ /tag "MANE_Select"/ {
     c=$1; if (c=="MT") c="M"; if (c !~ /^([0-9]+|X|Y|M)$/) next
@@ -1558,11 +1564,13 @@ curl -fsSL --retry 2 https://media.githubusercontent.com/media/mlbendall/telesco
 | Arm | Data | Truth set | Comparison |
 |---|---|---|---|
 | Somatic | SEQC2 HCC1395 (SRR7890883) / HCC1395BL (SRR7890874), SureSelect V6 + UTR; SRA SRP162370 | SEQC2 v1.2.1 high-confidence SNVs/indels and regions (step 9.2) | `rtg vcfeval --sample ALT` on site-only VCFs, SNVs and indels separately; calls at LowConf/Unclassified superset sites and novel calls < 5% VAF excluded |
-| Germline | GIAB HG002, Novogene SureSelect V6 exome (github.com/novogene-europe/ngs_demo_datasets) | GIAB v4.2.1 (step 9.3) | genotype-aware `rtg vcfeval` in callable targets ∩ benchmark regions |
+| Germline | GIAB HG002, Novogene SureSelect V6 exome, rep1 (github.com/novogene-europe/ngs_demo_datasets; `download_demo_fastq.sh --hg002`) | GIAB v4.2.1 (step 9.3) | genotype-aware `rtg vcfeval` in callable targets ∩ benchmark regions |
 | RNA fusion | HCC1395 bulk RNA-seq SRR9134735 (SRA SRP199641) | Fusion genes of the RNA-supported SVs of Talsania et al., 2022 (Additional file 9; 24 entries, 23 distinct events) | `fusion_truth_match.py` (gene pairs in either orientation, HGNC renaming, intergenic gene lists) |
 
-Helper scripts: `make_figures.py` (Figures 2 and 4), `benchmark_plots.py` (Figures 3 and 5), `trace_table.py` (Table 1)
-and `fusion_truth_match.py` (step 13); commands in step 14. Table 2 is `somatic_metrics.tsv` (steps 11.5-11.6).
+Helper scripts. Figures: `make_figures.py` (Figures 2 and 4), `benchmark_plots.py` (Figures 3 and 5) and
+`make_figS_consensus.py` (Supplementary Figure S1), all styled by `papio_style.py` (colours, fonts, figure size).
+Tables and inputs: `trace_table.py` (Table 1), `fusion_truth_match.py` (step 13) and `consensus_sets.sh` (step 11.7).
+Table 2 is `somatic_metrics.tsv` (steps 11.5–11.6). Commands for all figures and tables are in step 14.
 
 ---
 
@@ -1617,8 +1625,10 @@ wget -c -P $R/truth $GB/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz $GB/HG002_GRCh
 ### 10. Benchmark settings and scoring helper
 
 ```bash
-OUT_S=$DATA/somatic_demo/Result     # outdir of the SEQC2 somatic run
-OUT_G=$DATA/germline_demo/Result    # outdir of the HG002 germline run
+OUT_S=$DATA/somatic_demo/Result         # outdir of the SEQC2 somatic run (Mutect2-anchored)
+OUT_U=$DATA/somatic_demo_union/Result   # outdir of the SEQC2 run with consensus_backbone: union (step 11.7)
+OUT_G=$DATA/germline_demo/Result        # outdir of the HG002 germline run
+OUT_R=$DATA/rna_demo/Result             # outdir of the RNA fusion run
 
 HEADER="callset\ttype\ttruth\tTP\tFP\tFN\trecall\tprecision\tF1"
 ```
@@ -1754,6 +1764,22 @@ score_somatic varscan_pass  varscan.vcf.gz  -i 'INFO/SS=2'
 column -t somatic_metrics.tsv
 ```
 
+#### 11.7 Consensus modes compared with the callers (Supplementary Figure S1)
+Run the SEQC2 demo a second time with the same params file, changing only `consensus_backbone: union` and `outdir: ${projectDir}/../runs/somatic_demo_union/Result` (keep work_root, and add -resume, so the callers are not re-run). In the same shell as 11.3 (variables from 9.0, functions from 10.1 and 11.3), score its
+final call set; the truth files are copied from the first benchmark, so 11.1–11.2 are not repeated.
+
+```bash
+mkdir -p $OUT_U/benchmark && cd $OUT_U/benchmark
+cp $OUT_S/benchmark/{truth_somatic,superset,lowconf,unclassified}.vcf.gz* .
+echo -e "$HEADER" > somatic_metrics.tsv
+FILT=$(find $OUT_U -name "valid1*_filtered.vcf.gz" | head -1)
+score_somatic final_pass $FILT -f PASS
+
+BCF="$BCF" bash $PIPE/consensus_sets.sh $OUT_S/benchmark $OUT_U/benchmark consensus_sets.tsv
+```
+This writes `consensus_sets.tsv.gz`, used for Supplementary Figure S1 in step 14.
+
+
 ### 12. Germline benchmark: GIAB HG002
 
 ```bash
@@ -1803,7 +1829,6 @@ column -t germline_metrics.tsv
 ### 13. RNA fusion benchmark: HCC1395 RNA-seq vs the Talsania et al. 2022 fusion list
 
 ```bash
-OUT_R=$DATA/rna_demo/Result         # outdir of the RNA fusion run
 SCRIPT=$PIPE/fusion_truth_match.py          # set: location of the script
 TRUTH=$T/Talsania_2022_Add_File9.csv        # set: Talsania Additional file 9, saved as CSV
 mkdir -p $OUT_R/benchmark && cd $OUT_R/benchmark
@@ -1845,21 +1870,26 @@ echo "pipeline fusions: $total   matching a listed fusion: $matched   not in the
 ```
 
 ### 14. Figures and tables
-
-Needs Python 3 with pandas, numpy and matplotlib. Figure 3 uses the rows written by steps 11.5 and 11.6.
+Needs Python 3 with pandas, numpy and matplotlib, and `papio_style.py` next to the plotting scripts. Each script writes
+one file: a PDF, or a PNG when the name given to -o ends in .png. Figure 3 uses steps 11.5–11.6 (including the
+`vcfeval_final_pass_main` folder), Figure 5 the `*_fusions_annotated.tsv` of the RNA run, and Figure S1 the table from step 11.7.
 
 ```bash
 mkdir -p $DATA/figures && cd $DATA/figures
-python3 $PIPE/make_figures.py qc  --results $OUT_S --tumor valid1_T --normal valid1_N -o Figure2
-python3 $PIPE/make_figures.py cnv --results $OUT_S --tumor valid1_T -o Figure4
-python3 $PIPE/benchmark_plots.py somatic  --somatic $OUT_S/benchmark/somatic_metrics.tsv -o Figure3
+
+# Figures: PDF by default; end the -o name in .png for a PNG (e.g. -o Figure2.png)
+python3 $PIPE/make_figures.py   qc  --results $OUT_S --tumor valid1_T --normal valid1_N -o Figure2   # QC
+python3 $PIPE/benchmark_plots.py somatic --somatic $OUT_S/benchmark/somatic_metrics.tsv -o Figure3  # somatic accuracy
+python3 $PIPE/make_figures.py   cnv --results $OUT_S --tumor valid1_T -o Figure4                    # copy number
 python3 $PIPE/benchmark_plots.py combined --germline $OUT_G/benchmark/germline_metrics.tsv \
-                                          --fusion $OUT_R/benchmark/fusion_truth_result.tsv -o Figure5
-python3 $PIPE/trace_table.py $OUT_S/pipeline_trace.txt -o Table1_somatic.tsv    # Table 1, one block per run
+                                          --fusion   $OUT_R/benchmark/fusion_truth_result.tsv -o Figure5   # germline, fusions
+python3 $PIPE/make_figS_consensus.py $OUT_U/benchmark/consensus_sets.tsv.gz -o FigureS1             # consensus modes
+
+# Table 1: resource use, one table per run
+python3 $PIPE/trace_table.py $OUT_S/pipeline_trace.txt -o Table1_somatic.tsv
 python3 $PIPE/trace_table.py $OUT_G/pipeline_trace.txt -o Table1_germline.tsv
 python3 $PIPE/trace_table.py $OUT_R/pipeline_trace.txt -o Table1_rna.tsv
 ```
-
 Table 2 is `$OUT_S/benchmark/somatic_metrics.tsv` (steps 11.5-11.6).
 
 ---

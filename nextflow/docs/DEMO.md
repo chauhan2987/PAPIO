@@ -61,7 +61,9 @@ fusions is identical.
 
 ```bash
 bash nextflow/setup.sh --full ~/papio_full                     # public GRCh38 resources + indexes + params files
-bash nextflow/scripts/download_demo_fastq.sh ~/papio_full/demo  # SEQC2 FASTQs (MD5-verified) + samplesheets (path used by the params files)
+bash nextflow/scripts/download_demo_fastq.sh ~/papio_full/demo
+bash nextflow/scripts/download_demo_fastq.sh --hg002 ~/papio_full/demo # also HG002 for the germline benchmark (about 36 GB; hg002_germline.csv)
+  # SEQC2 FASTQs (MD5-verified) + samplesheets (path used by the params files)
 # add the capture-kit BED/interval lists and (optionally) COSMIC, then:
 bash nextflow/scripts/check_installation.sh ~/papio_full/params/params_somatic.yaml
 nextflow run nextflow/main.nf -params-file ~/papio_full/params/params_somatic.yaml
