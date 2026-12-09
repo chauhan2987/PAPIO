@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Author : Pankaj Chauhan
-# Purpose: Supplementary figure comparing the four somatic callers with the Mutect2-anchored and
+# Purpose: Figure S1 comparing the four somatic callers with the Mutect2-anchored and
 #          union consensus on SEQC2 valid1 (main score), separately for SNVs and indels:
 #          (A) SNV and (B) indel UpSet of caller overlaps split TP/FP with consensus retention,
 #          (C) Venn of both consensus sets and the truth per variant type, (D) recall/precision/F1.
