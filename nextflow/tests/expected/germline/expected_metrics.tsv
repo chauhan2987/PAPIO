@@ -1,0 +1,10 @@
+05_variant_calling/germline/snv/valid1_N_filtered.vcf.gz	present	1
+05_variant_calling/germline/snv/valid1_N_filtered.vcf.gz	records	165
+05_variant_calling/germline/snv/valid1_N_filtered.vcf.gz	pass_records	155
+06_annotation/germline/valid1_N_vep.vcf.gz	present	1
+06_annotation/germline/valid1_N_vep.vcf.gz	records	167
+06_annotation/germline/valid1_N_vep.vcf.gz	pass_records	157
+07_classification/germline/reports/valid1_N_germline_consolidated.tsv	present	1
+07_classification/germline/reports/valid1_N_germline_consolidated.tsv	rows	5
+07_classification/germline/valid1_N_preclassification.tsv	present	1
+07_classification/germline/valid1_N_preclassification.tsv	rows	265

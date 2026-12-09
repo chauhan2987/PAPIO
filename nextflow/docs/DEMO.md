@@ -6,7 +6,7 @@ Two separate paths:
 |---|---|---|
 | Answers | Is PAPIO installed correctly, and does every mode run end to end? | Does PAPIO reproduce the manuscript's accuracy? |
 | Data | demo reads (truth-variant and microsatellite targets of one chromosome for DNA; fusion partner genes for RNA) | full SEQC2 WES pair + HCC1395 RNA-seq |
-| References | test bundle (one chromosome cut to the demo windows, mini CTAT library), tens of MB; setup builds its bwa-mem2 and STAR indexes in a few minutes | full GRCh38 resources |
+| References | test bundle (one chromosome cut to the demo windows, mini CTAT library), about 180 MB; setup builds its bwa-mem2 and STAR indexes in a few minutes | full GRCh38 resources |
 | Hardware | one Linux server, 16 CPUs, 64 GB RAM, no scheduler | HPC (LSF / SLURM) or a large server |
 | Setup | `bash nextflow/setup.sh --test <dir>` | `bash nextflow/setup.sh --full <dir>` |
 | Check | `scripts/compare_to_expected.sh` | `rtg vcfeval` against SEQC2 truth |
@@ -67,6 +67,8 @@ bash nextflow/scripts/download_demo_fastq.sh --hg002 ~/papio_full/demo # also HG
 # add the capture-kit BED/interval lists and (optionally) COSMIC, then:
 bash nextflow/scripts/check_installation.sh ~/papio_full/params/params_somatic.yaml
 nextflow run nextflow/main.nf -params-file ~/papio_full/params/params_somatic.yaml
+nextflow run nextflow/main.nf -params-file ~/papio_full/params/params_rna_fusion.yaml
+# then the fusion benchmark: README Appendix B step 13 (writes fusion_truth_result.tsv)
 ```
 
 ---
@@ -74,15 +76,17 @@ nextflow run nextflow/main.nf -params-file ~/papio_full/params/params_somatic.ya
 ## 3. Building the test bundle (developer, once per release)
 
 ```bash
-# 1. full benchmark run finished (section 2)
+# 1. section 2 finished: somatic run, RNA run and fusion benchmark (fusion_truth_result.tsv).
+#    make_demo_subset.sh finds the alignments under the run folders (work/ included), so keep
+#    the work folders, or set make_cram / rna_cram_convert: true to keep CRAMs
 # 2. demo reads: picks the smallest chromosome with ≥ 50 truth SNVs and ≥ 5 truth indels, keeps
 #    the capture targets holding a truth variant + 100 microsatellite targets (demo windows) and
 #    caps the RNA at 100,000 non-chimeric pairs (all chimeric pairs kept)
-bash nextflow/scripts/make_demo_subset.sh
+bash nextflow/scripts/make_demo_subset.sh <somatic run dir> <RNA run dir> <FASTQ dir> ~/papio_build/demo_subset
 # 3. test bundle: cuts resources, VEP cache and MSI list to the demo windows, builds targets +
 #    scatter + mini CTAT library; ships no index (setup.sh --test builds them); fails if any
-#    file is > 95 MB or the tarball > 150 MB (GitHub / Zenodo friendly)
-bash nextflow/scripts/make_test_bundle.sh
+#    file is > 95 MB or the tarball > 200 MB (GitHub / Zenodo friendly)
+bash nextflow/scripts/make_test_bundle.sh ~/papio_build/demo_subset ~/papio_build/test_bundle
 # 4. try it first:  bash nextflow/setup.sh --test ~/papio_test --bundle <papio_test_bundle_*.tar.gz>
 #    then upload the tarball to Zenodo; set TEST_BUNDLE_URL and TEST_BUNDLE_MD5 in setup.sh
 # 5. run section 1 yourself, then record the expected outputs:

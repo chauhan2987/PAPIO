@@ -1,0 +1,9 @@
+05_variant_calling/rna_fusion/consensus/rna_R_fusion_consensus.tsv	present	1
+05_variant_calling/rna_fusion/consensus/rna_R_fusion_consensus.tsv	rows	10
+05_variant_calling/rna_fusion/consensus/rna_R_fusion_consensus.tsv	pass_fusions	EIF3K--CYP39A1|PASS_CONSENSUS,LHFPL5--CLPSL1|PASS_CONSENSUS,MDH1--LINC01278|PASS_CONSENSUS
+05_variant_calling/rna_fusion/consensus/rna_R_fusion_consensus_stats.txt	present	1
+05_variant_calling/rna_fusion/consensus/rna_R_fusion_consensus_stats.txt	rows	8
+06_annotation/rna_fusion/rna_R_fusions_annotated.tsv	present	1
+06_annotation/rna_fusion/rna_R_fusions_annotated.tsv	rows	11
+07_classification/rna_fusion/reports/rna_fusion_report.tsv	present	1
+07_classification/rna_fusion/reports/rna_fusion_report.tsv	rows	20

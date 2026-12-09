@@ -109,7 +109,7 @@ cd genomics_pipeline
 ## Quick start: install and test run
 
 The test run checks that PAPIO is installed correctly and that every arm runs from FASTQ to report. It uses demo reads
-and a small test bundle (tens of MB: the demo windows of one chromosome and a mini CTAT library; setup builds their
+and a small test bundle (about 180 MB: the demo windows of one chromosome and a mini CTAT library; setup builds their
 bwa-mem2 and STAR indexes), so its calls are **not** comparable with the manuscript's
 benchmark numbers; Appendix B reproduces those.
 

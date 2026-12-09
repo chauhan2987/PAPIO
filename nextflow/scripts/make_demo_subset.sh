@@ -19,10 +19,21 @@
 #   from the ORIGINAL FASTQs (untrimmed, both mates, original order), so the
 #   demo re-runs the pipeline from 'mapping' exactly like the full data.
 #
-# Usage  : edit GLOBAL VARIABLES, then  bash make_demo_subset.sh
+# Usage  : bash make_demo_subset.sh <somatic run dir> <RNA run dir> <FASTQ dir> <out dir>
+#   <somatic run dir>  folder of the full somatic run (any name); the tumor and normal
+#                      alignments are searched anywhere under it, work/ included:
+#                      CRAM if kept, else BQSR BAM, else the dedup BAM (<id>_markdup.bam)
+#   <RNA run dir>      folder of the full RNA run (one RNA sample, any sample ID); CRAM if kept
+#                      (0x_crams/rna/*.cram), else the STAR BAM (*.Aligned.sortedByCoord.out.bam);
+#                      also the fusion benchmark (README Appendix B step 13: fusion_truth_result.tsv),
+#                      whose recovered reference fusions (FOUND) give the demo fusion genes
+#   <FASTQ dir>        folder with the original SEQC2 and HCC1395 FASTQs (download_demo_fastq.sh)
+#   <out dir>          where the demo data are written (any folder; input of make_test_bundle.sh)
 # Needs  : samtools, bcftools, awk, gzip  (e.g. inside the align container)
 # Output : ${DEMO_DIR}/fastq/*.fastq.gz
 #          ${DEMO_DIR}/demo_targets.bed     kept capture targets (test-bundle targets)
+#          ${DEMO_DIR}/demo_fusions.tsv     GENE5<TAB>GENE3 of the demo fusions (input of make_test_bundle.sh)
+#          ${DEMO_DIR}/fastq/*.reads        read names behind each demo FASTQ (a re-run skips unchanged FASTQs)
 #          ${DEMO_DIR}/demo_windows.bed     kept targets +/- WINDOW_PAD, merged (resources are cut to these)
 #          ${DEMO_DIR}/samplesheets/{dna_somatic,dna_germline,rna_fusion}.csv
 #          ${DEMO_DIR}/demo_selection.tsv   per-chromosome table + chosen chromosome
@@ -30,32 +41,31 @@
 set -euo pipefail
 
 ###### GLOBAL VARIABLES
-## README layout: genomics_pipeline/{nextflow,references,containers,demo,runs}; this script is in nextflow/scripts/
+SOMATIC_RUN=${1:?usage: make_demo_subset.sh <somatic run dir> <RNA run dir> <FASTQ dir> <out dir>}
+RNA_RUN=${2:?missing RNA run dir}
+FASTQ_DIR=${3:?missing FASTQ dir}
+DEMO_DIR=${4:?missing out dir}
+## README layout: genomics_pipeline/{nextflow,references,containers}; this script is in nextflow/scripts/
 ROOT=$(CDPATH='' builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
 R=${ROOT}/references
-DEMO_DIR=${ROOT}/demo_subset
-PATIENT_ID=valid1
+PATIENT_ID=valid1                                                             # tumor/normal sample IDs: ${PATIENT_ID}_T, ${PATIENT_ID}_N
 
-## full-run inputs (DNA); the full somatic run needs make_cram: true (dedup CRAMs in 0x_crams/dedup/)
+## full-run inputs (DNA); the tumor and normal alignments are found under SOMATIC_RUN (see Main Script)
 TARGET_BED=${R}/capture/S07604624/S07604624_targets.bed
 HIGHCONF_BED=${R}/truth/High-Confidence_Regions_v1.2.bed                       # Appendix B, step 9.2
 TRUTH_SNV=${R}/truth/high-confidence_sSNV_in_HC_regions_v1.2.1.vcf.gz
 TRUTH_INDEL=${R}/truth/high-confidence_sINDEL_in_HC_regions_v1.2.1.vcf.gz
-TUMOR_BAM=${ROOT}/runs/somatic_demo/Result/0x_crams/dedup/${PATIENT_ID}_T.cram    # BAM or CRAM
-NORMAL_BAM=${ROOT}/runs/somatic_demo/Result/0x_crams/dedup/${PATIENT_ID}_N.cram
-TUMOR_R1=${ROOT}/demo/fastq/SRR7890883_1.fastq.gz
-TUMOR_R2=${ROOT}/demo/fastq/SRR7890883_2.fastq.gz
-NORMAL_R1=${ROOT}/demo/fastq/SRR7890874_1.fastq.gz
-NORMAL_R2=${ROOT}/demo/fastq/SRR7890874_2.fastq.gz
+TUMOR_R1=${FASTQ_DIR}/SRR7890883_1.fastq.gz
+TUMOR_R2=${FASTQ_DIR}/SRR7890883_2.fastq.gz
+NORMAL_R1=${FASTQ_DIR}/SRR7890874_1.fastq.gz
+NORMAL_R2=${FASTQ_DIR}/SRR7890874_2.fastq.gz
 REF_FASTA=${R}/genome/GRCh38.d1.vd1.fa                                         # needed for CRAM
 MSI_LIST=${R}/msi/GRCh38.d1.vd1.msisensor.list                                 # MSIsensor-pro scan of the genome
 
-## full-run inputs (RNA); the full RNA run needs rna_cram_convert: true (STAR CRAM in 0x_crams/rna/)
-RNA_BAM=${ROOT}/runs/rna_demo/Result/0x_crams/rna/rna_R.cram
-RNA_R1=${ROOT}/demo/fastq/SRR9134735_1.fastq.gz
-RNA_R2=${ROOT}/demo/fastq/SRR9134735_2.fastq.gz
+## full-run inputs (RNA); the STAR alignment is found under RNA_RUN (see Main Script)
+RNA_R1=${FASTQ_DIR}/SRR9134735_1.fastq.gz
+RNA_R2=${FASTQ_DIR}/SRR9134735_2.fastq.gz
 CTAT_GTF=${R}/ctat/GRCh38_gencode_v44_CTAT_lib_Oct292023.plug-n-play/ctat_genome_lib_build_dir/ref_annot.gtf
-REF_FUSIONS=${R}/truth/reference_fusions.tsv   # 2 columns: GENE5<TAB>GENE3 (header lines starting with # ignored)
 
 ## selection thresholds
 CANDIDATE_CHROMS="chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22"
@@ -79,15 +89,39 @@ read_names() {
     samtools view -F 0x900 ${REF_FASTA:+-T "$REF_FASTA"} "$bam" "$@" | cut -f1 | LC_ALL=C sort -u
 }
 
-## Function to keep FASTQ records whose name is in a name list (works per mate; order preserved)
+## Function to find an input under a run folder: the newest file matching the first pattern, else the next
+## (a pattern with '/' is matched against the path); stops if a pattern matches more than one sample
+find_input() {
+    local dir=$1 pat test hits; shift
+    [ -d "$dir" ] || { echo "ERROR: run folder not found: ${dir}" >&2; exit 1; }
+    for pat in "$@"; do
+        case $pat in */*) test=-path ;; *) test=-name ;; esac
+        hits=$(find "$dir" "$test" "$pat" -size +0 -printf '%T@ %f %p\n' 2>/dev/null | sort -rn)
+        [ -n "$hits" ] || continue
+        [ "$(cut -d' ' -f2 <<< "$hits" | sort -u | wc -l)" -eq 1 ] || {
+            echo "ERROR: more than one sample matches ${pat} under ${dir}: $(cut -d' ' -f2 <<< "$hits" | sort -u | paste -sd' ' -)" >&2; exit 1; }
+        head -1 <<< "$hits" | cut -d' ' -f3-
+        return
+    done
+    echo "ERROR: none of $* found under ${dir}" >&2; exit 1
+}
+
+## Function to keep FASTQ records whose name is in a name list (works per mate; order preserved);
+## skipped when the demo FASTQ exists and was made from the same name list (<out>.reads), so a
+## re-run redoes only what is missing or changed; written under .part and renamed when complete
 subset_fastq() {
-    local names=$1 in_fq=$2 out_fq=$3
+    local names=$1 in_fq=$2 out_fq=$3 rec=${3%.fastq.gz}.reads
+    if [ -s "$out_fq" ] && cmp -s "$names" "$rec"; then
+        echo "  present, same reads: $(basename "$out_fq")"; return
+    fi
     zcat "$in_fq" \
     | awk -v NAMES="$names" '
         BEGIN { while ((getline l < NAMES) > 0) keep[l] = 1 }
         NR % 4 == 1 { h = substr($1, 2); sub(/\/[12]$/, "", h); p = (h in keep) }
         p' \
-    | gzip > "$out_fq"
+    | gzip > "${out_fq}.part"
+    mv "${out_fq}.part" "$out_fq"
+    cp "$names" "$rec"
 }
 
 ## Function to count FASTQ records
@@ -95,6 +129,16 @@ n_reads() { echo $(( $(zcat "$1" | wc -l) / 4 )); }
 
 #------------------------------------------------------------------------------
 ##### Main Script
+## alignments of the full runs: the CRAM when the run kept one (make_cram / rna_cram_convert: true),
+## otherwise the BQSR or dedup BAM (DNA) or the STAR BAM (RNA), wherever they are under the run folder
+TUMOR_BAM=$(find_input "$SOMATIC_RUN" "${PATIENT_ID}_T.cram" "${PATIENT_ID}_T_bqsr.bam" "${PATIENT_ID}_T_markdup.bam")
+NORMAL_BAM=$(find_input "$SOMATIC_RUN" "${PATIENT_ID}_N.cram" "${PATIENT_ID}_N_bqsr.bam" "${PATIENT_ID}_N_markdup.bam")
+RNA_BAM=$(find_input "$RNA_RUN" "*/0x_crams/rna/*.cram" "*.Aligned.sortedByCoord.out.bam")
+FUSION_RESULT=$(find_input "$RNA_RUN" "fusion_truth_result.tsv")
+for f in "$TUMOR_R1" "$TUMOR_R2" "$NORMAL_R1" "$NORMAL_R2" "$RNA_R1" "$RNA_R2"; do
+    [ -s "$f" ] || { echo "ERROR: FASTQ not found: ${f}" >&2; exit 1; }
+done
+echo "tumor : ${TUMOR_BAM}"; echo "normal: ${NORMAL_BAM}"; echo "RNA   : ${RNA_BAM}"; echo "fusion benchmark: ${FUSION_RESULT}"
 
 ## ---- 1. per-chromosome table: target bp + truth variants in evaluation regions ----
 echo "== Scoring chromosomes"
@@ -166,8 +210,14 @@ subset_fastq "${TMP}/normal.names" "$NORMAL_R1" "${DEMO_DIR}/fastq/demo_N_${CHRO
 subset_fastq "${TMP}/normal.names" "$NORMAL_R2" "${DEMO_DIR}/fastq/demo_N_${CHROM}_2.fastq.gz"
 
 ## ---- 3. RNA subset: pairs touching any reference-fusion partner gene (+/- flank) ----
-echo "== RNA subset (reference fusion partner genes)"
-grep -v '^#' "$REF_FUSIONS" | awk -F'\t' 'NF>=2 {print $1; print $2}' | LC_ALL=C sort -u > "${TMP}/fusion_genes.txt"
+echo "== RNA subset (partner genes of the reference fusions the pipeline recovered)"
+## benchmark rows with status FOUND; matched_call is the pipeline's GENE5--GENE3
+awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+    $col["status"] == "FOUND" { n = split($col["matched_call"], g, "--"); if (n == 2) print g[1] "\t" g[2] }' \
+    "$FUSION_RESULT" | LC_ALL=C sort -u > "${DEMO_DIR}/demo_fusions.tsv"
+[ -s "${DEMO_DIR}/demo_fusions.tsv" ] || { echo "ERROR: no FOUND fusion in ${FUSION_RESULT}" >&2; exit 1; }
+echo "  $(wc -l < "${DEMO_DIR}/demo_fusions.tsv") fusions: $(awk -F'\t' '{printf "%s%s--%s", (NR > 1 ? " " : ""), $1, $2}' "${DEMO_DIR}/demo_fusions.tsv")"
+cut -f1,2 "${DEMO_DIR}/demo_fusions.tsv" | tr '\t' '\n' | LC_ALL=C sort -u > "${TMP}/fusion_genes.txt"
 awk -F'\t' -v F="$FLANK_BP" '
     NR == FNR { g[$1] = 1; next }
     $3 == "gene" && match($9, /gene_name "[^"]+"/) {

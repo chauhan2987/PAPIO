@@ -1,0 +1,17 @@
+05_variant_calling/somatic/msi/valid1_T_msi	present	1
+05_variant_calling/somatic/msi/valid1_T_msi	rows	2
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_consensus.vcf.gz	present	1
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_consensus.vcf.gz	records	53
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_consensus.vcf.gz	pass_records	53
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_consensus_stats.txt	present	1
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_consensus_stats.txt	rows	10
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_filtered.vcf.gz	present	1
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_filtered.vcf.gz	records	53
+05_variant_calling/somatic/snv/callers_consensus/valid1_T_filtered.vcf.gz	pass_records	47
+06_annotation/somatic/valid1_T_vep.vcf.gz	present	1
+06_annotation/somatic/valid1_T_vep.vcf.gz	records	53
+06_annotation/somatic/valid1_T_vep.vcf.gz	pass_records	47
+07_classification/somatic/reports/valid1_consolidated.tsv	present	1
+07_classification/somatic/reports/valid1_consolidated.tsv	rows	102
+07_classification/somatic/valid1_T_preclassification.tsv	present	1
+07_classification/somatic/valid1_T_preclassification.tsv	rows	88
