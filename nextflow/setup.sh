@@ -57,7 +57,7 @@
 set -euo pipefail
 
 ###### GLOBAL VARIABLES
-PAPIO_VERSION=1.0.0
+PAPIO_VERSION=1.1.0
 PIPELINE_DIR=$(CDPATH='' builtin cd "$(dirname "$0")" >/dev/null && builtin pwd -P)
 NF_CONFIG="${PIPELINE_DIR}/nextflow.config"
 ## container registry: an image is pulled as ${REGISTRY}:<image name without .sif>

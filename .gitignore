@@ -33,3 +33,10 @@ Logs
 .DS_Store
 .vscode
 .nextflow
+# data, runs, Nextflow and Python cache
+demo/
+runs/
+work/
+.nextflow*
+__pycache__/
+*.pyc

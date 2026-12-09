@@ -42,7 +42,7 @@ set -euo pipefail
 ## README layout: genomics_pipeline/{nextflow,references,containers}; this script is in nextflow/scripts/
 ROOT=$(CDPATH='' builtin cd "$(dirname "$0")/../.." >/dev/null && builtin pwd -P)
 R=${ROOT}/references
-BUNDLE_VERSION=1.0.0
+BUNDLE_VERSION=1.1.0
 DEMO_DIR=$(CDPATH='' builtin cd "${1:?usage: make_test_bundle.sh <demo dir> <out dir>}" && builtin pwd -P)    # output of make_demo_subset.sh
 OUT_DIR=${2:?missing out dir}
 mkdir -p "$OUT_DIR" && OUT_DIR=$(CDPATH='' builtin cd "$OUT_DIR" && builtin pwd -P)

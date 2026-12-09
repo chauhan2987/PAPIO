@@ -9,6 +9,7 @@ number in these tables, so text, tables and figures cannot disagree.
 
 usage:
   python3 benchmark_plots.py somatic  --somatic  $OUT_S/benchmark/somatic_metrics.tsv  [-o Figure3]
+                                      [--union $OUT_U/benchmark/somatic_metrics.tsv]   (union run, README 11.7)
   python3 benchmark_plots.py combined --germline $OUT_G/benchmark/germline_metrics.tsv \
                                       --fusion   fusion_truth_result.tsv                [-o Figure5]
 
@@ -80,17 +81,21 @@ def vaf_values(path, vtype="snv", key="TVAF"):
 
 
 # ======================================================================== somatic
-def pr_panel(ax, t, vtype, title):
-    """precision-recall of each caller's PASS calls and of the PAPIO steps (main scoring)"""
+def pr_panel(ax, t, vtype, title, tu=None):
+    """precision-recall of each caller's PASS calls and of the PAPIO steps (main scoring);
+    tu: metrics of the union-consensus run (README 11.7), drawn as a second final-call symbol"""
     pts = []
     for cs, name, col, mk in CALLERS:
         r = row(t, f"{cs}_main", vtype)
         if r.TP + r.FP == 0:                               # e.g. MuSE does not call indels
             continue
         pts.append((r.recall, r.precision, name, col, mk, 5.5, "caller"))
-    for cs, name, mk, ms in (("consensus_pass_main", "Consensus", "D", 6), ("final_pass_main", "PAPIO final", "D", 7)):
+    for cs, name, mk, ms in (("consensus_pass_main", "Consensus", "D", 6), ("final_pass_main", "Final (anchored)", "D", 7)):
         r = row(t, cs, vtype)
         pts.append((r.recall, r.precision, name, INK, mk, ms, "papio" if "final" in cs else "cons"))
+    if tu is not None:
+        r = row(tu, "final_pass_main", vtype)
+        pts.append((r.recall, r.precision, "Final (union)", GREY, "D", 7, "union"))
     lo_x = max(0, np.floor((min(p[0] for p in pts) - 0.05) * 10) / 10)
     lo_y = max(0, np.floor((min(p[1] for p in pts) - 0.05) * 10) / 10)
     r_ = np.linspace(0.001, 1, 400)
@@ -104,12 +109,13 @@ def pr_panel(ax, t, vtype, title):
                 ax.text(r_[i], p_[i], f" F1 {f1:g}", fontsize=FS_SMALL, color=INK2, va="center", ha="left")
     for x, y, name, col, mk, ms, kind in pts:
         face = "white" if kind == "cons" else col
-        ax.plot(x, y, mk, ms=ms, mfc=face, mec=col if kind != "cons" else INK, mew=1.0, zorder={"caller": 5, "cons": 4, "papio": 3}[kind],
+        ax.plot(x, y, mk, ms=ms, mfc=face, mec=col if kind not in ("cons", "union") else INK, mew=1.0,
+                zorder={"caller": 5, "cons": 4, "papio": 3, "union": 3}[kind],
                 clip_on=False, label=f"{name}: {x + 1e-9:.3f} / {y + 1e-9:.3f}")
     ax.set_xlim(lo_x, 1.0); ax.set_ylim(lo_y, 1.0)
     ax.set_xlabel("Recall"); ax.set_ylabel("Precision")
     ax.set_title(f"{title} ({int(row(t, 'final_pass_main', vtype).truth):,} truth)", loc="left")
-    order = {"PAPIO final": 0, "Consensus": 1, "Mutect2": 2, "Strelka2": 3, "MuSE": 4, "VarScan2": 5}
+    order = {"Final (anchored)": 0, "Final (union)": 1, "Consensus": 2, "Mutect2": 3, "Strelka2": 4, "MuSE": 5, "VarScan2": 6}
     h, l = ax.get_legend_handles_labels()
     hl = sorted(zip(h, l), key=lambda z: order[z[1].split(":")[0]])
     ax.legend([z[0] for z in hl], [z[1] for z in hl], loc="upper left", bbox_to_anchor=(-0.02, -0.24), ncol=2,
@@ -180,7 +186,7 @@ def loss_panel(ax, t):
 
 
 def vaf_panel(ax, d, vtype, title):
-    """final-call recall by truth tumour VAF (INFO/TVAF of the SEQC2 truth records), 95% Wilson intervals"""
+    """final-call recall by truth tumor VAF (INFO/TVAF of the SEQC2 truth records), 95% Wilson intervals"""
     tp, fn = (vaf_values(os.path.join(d, f), vtype) for f in ("tp-baseline.vcf.gz", "fn.vcf.gz"))
     if not tp and not fn:
         die(f"no INFO/TVAF on {vtype} records in {d}/tp-baseline.vcf.gz or fn.vcf.gz")
@@ -200,7 +206,7 @@ def vaf_panel(ax, d, vtype, title):
                 color=INK2, linespacing=1.1)
     ax.set_xticks(x); ax.set_xticklabels(labs); ax.tick_params(axis="x", length=0); ax.set_xlim(-0.6, len(labs) - 0.4)
     ax.set_ylim(0, 125); ax.set_yticks([0, 25, 50, 75, 100]); ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
-    ax.set_xlabel("Truth tumour VAF (%)"); ax.set_ylabel("Recall (%)")
+    ax.set_xlabel("Truth tumor VAF (%)"); ax.set_ylabel("Recall (%)")
     ax.set_title(title, loc="left")
     print(f"{vtype} recall by VAF bin: " + ", ".join(f"{l}%: {k}/{m}" for l, k, m in zip(labs, t_, n)))
 
@@ -210,14 +216,15 @@ row_cache = {}
 
 def somatic(a):
     t = read_metrics(a.somatic)
+    tu = read_metrics(a.union) if a.union else None        # union-consensus run (README 11.7), optional
     fig = plt.figure(figsize=(W - 3 * MM, 175 * MM))    # panel letters sit outside the axes
     # explicit layout (figure fractions) so the gaps between panel rows are even
     L, R, Wd = 0.08, 0.58, 0.39
-    ax = fig.add_axes([L, 0.735, Wd, 0.235]); pr_panel(ax, t, "snps", "SNVs"); letter(ax, "A")
-    ax = fig.add_axes([R, 0.735, Wd, 0.235]); pr_panel(ax, t, "indels", "Indels"); letter(ax, "B")
-    ax = fig.add_axes([L, 0.385, Wd, 0.17]); stage_panel(ax, t, "snps", "SNVs after each step"); letter(ax, "C")
+    ax = fig.add_axes([L, 0.735, Wd, 0.235]); pr_panel(ax, t, "snps", "SNVs", tu); letter(ax, "A")
+    ax = fig.add_axes([R, 0.735, Wd, 0.235]); pr_panel(ax, t, "indels", "Indels", tu); letter(ax, "B")
+    ax = fig.add_axes([L, 0.37, Wd, 0.17]); stage_panel(ax, t, "snps", "SNVs after each step"); letter(ax, "C")
     ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.45))
-    ax = fig.add_axes([R, 0.385, Wd, 0.17]); stage_panel(ax, t, "indels", "Indels after each step"); letter(ax, "D")
+    ax = fig.add_axes([R, 0.37, Wd, 0.17]); stage_panel(ax, t, "indels", "Indels after each step"); letter(ax, "D")
     ax = fig.add_axes([L, 0.115, Wd, 0.165]); loss_panel(ax, t); letter(ax, "E", x=-0.16, y=1.1)
     final_dir = os.path.join(os.path.dirname(os.path.abspath(a.somatic)), "vcfeval_final_pass_main")
     if not os.path.isfile(os.path.join(final_dir, "tp-baseline.vcf.gz")):
@@ -358,6 +365,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("somatic"); p.add_argument("--somatic", required=True); p.add_argument("-o")
+    p.add_argument("--union", help="somatic_metrics.tsv of the union-consensus run (README 11.7): adds it to panels A-B")
     p = sp.add_parser("combined"); p.add_argument("--germline", required=True)
     p.add_argument("--fusion", required=True); p.add_argument("-o")
     a = ap.parse_args()

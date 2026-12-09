@@ -222,27 +222,29 @@ def qc(a):
 
             # rel = float(sel.relatedness.iloc[0])
             # ok = "pass" if rel >= a.min_relatedness else "FAIL"
-            # same rule as CHECK_SAMPLE_SWAPS: tumour LOH lowers relatedness (het -> hom) but never
+            # same rule as CHECK_SAMPLE_SWAPS: tumor LOH lowers relatedness (het -> hom) but never
             # creates opposite homozygotes, so IBS0/n ~ 0 means the same person despite low relatedness
             r0 = sel.iloc[0]
             rel = float(r0.relatedness)
             num = lambda k: pd.to_numeric(r0.get(k), errors="coerce")   # missing column / empty cell -> NaN
             f0 = num("ibs0") / num("n") if num("n") > 0 else np.nan
             if rel >= a.min_relatedness:
-                ok = "pass"
+                ok = ""
             elif f0 == f0 and f0 <= a.max_ibs0:
-                ok = f"IBS0 {f0:.4f}: same person, tumour LOH"
+                ok = f"; IBS0 {f0:.4f}, same person with tumor LOH"
             else:
-                ok = "FAIL"
-            notes.append(f"Tumor-normal relatedness {rel:.2f} (≥ {a.min_relatedness:g}: {ok})")
+                ok = "; FAIL"
+            # the reason goes on a second line so the note fits panel C
+            notes.append(f"Tumor-normal relatedness {rel:.2f} (pass ≥ {a.min_relatedness:g}" + (f";\n{ok[2:]})" if ok else ")"))
         else:
             print(f"note: pair {a.tumor}/{a.normal} not in {pairs}; relatedness left out")
     else:
         print("note: somalier.pairs.tsv not found; relatedness left out")
     if contam:
         cv = float(pd.read_csv(contam, sep="\t", comment="#")["contamination"].iloc[0])
-        ok = "pass" if cv <= a.max_contamination else "FAIL"
-        notes.append(f"Tumor contamination {100 * cv:.2f}% (≤ {100 * a.max_contamination:g}%: {ok})")
+        # QC_GATE reports contamination above qc_max_contamination as WARN (it never stops a run)
+        lim = f"{100 * a.max_contamination:g}%"
+        notes.append(f"Tumor contamination {100 * cv:.2f}% " + (f"(≤ {lim}: pass)" if cv <= a.max_contamination else f"(> {lim}: WARN)"))
     else:
         print(f"note: {a.tumor}.contamination.table not found; contamination left out")
     top = np.nanmax(np.array(sx, dtype=float))

@@ -1,4 +1,4 @@
-# PAPIO - Pan-omic Analysis PIpeline for Oncology (v1.0.0)
+# PAPIO - Pan-omic Analysis PIpeline for Oncology (v1.1.0)
 
 PAPIO is a Nextflow DSL2 workflow for tumor exome and RNA sequencing. From FASTQ files it produces
 germline variants, somatic SNVs and indels (Mutect2, Strelka2, MuSE and VarScan2: a Mutect2-anchored or a true
@@ -608,8 +608,8 @@ one of these modes; the defaults give the first.
 | Mode | Set | Final calls | Use for |
 |---|---|---|---|
 | Mutect2-anchored vote (default) | nothing | Mutect2 PASS calls that ≥ 2 callers report (Mutect2 counts as one) | Publication; fresh-frozen or FFPE. Keeps Mutect2's contamination, FFPE orientation-bias and panel-of-normals filters |
-| True consensus | `consensus_backbone: union` | Any call that ≥ 2 callers report, Mutect2 as one vote. Includes calls Mutect2 missed or filtered | Higher sensitivity; the PCAWG / TCGA MC3 approach |
-| True consensus without Mutect2 | `consensus_backbone: union`, `use_mutect2: false`, at least two of `use_strelka2`, `use_muse`, `use_varscan` | Any call that ≥ 2 of those callers report | When Mutect2 cannot run. No contamination, FFPE or panel-of-normals filtering |
+| Union consensus | `consensus_backbone: union` | Any call that ≥ 2 callers report, Mutect2 as one vote. Includes calls Mutect2 missed or filtered | Higher sensitivity; the PCAWG / TCGA MC3 approach |
+| Union consensus without Mutect2 | `consensus_backbone: union`, `use_mutect2: false`, at least two of `use_strelka2`, `use_muse`, `use_varscan` | Any call that ≥ 2 of those callers report | When Mutect2 cannot run. No contamination, FFPE or panel-of-normals filtering |
 | One caller | `somatic_consensus: false`, `somatic_caller: <caller>` | That caller's calls; no vote | Least compute. `mutect2` (default) is the GATK standard; `muse` gives no indels |
 
 **How the vote works.** Only the callers the mode needs are run. Each caller's calls are first reduced to its own
@@ -618,7 +618,7 @@ its false-positive filter `fpfilter`), split into
 single alleles and left-aligned, so that the same variant matches across callers. SNVs and indels have their own
 threshold. MuSE does not vote on indels, and a threshold above the number of callers that ran is lowered to that number.
 Calls below the threshold are kept with FILTER `LOWCONSENSUS` (`consensus_filter_mode: tag`) or dropped (`remove`).
-`INFO/CALLERS` and `INFO/NCALLERS` list the supporting callers; in a true consensus `INFO/M2_FILTER` keeps the Mutect2
+`INFO/CALLERS` and `INFO/NCALLERS` list the supporting callers; in a union consensus `INFO/M2_FILTER` keeps the Mutect2
 filters of a call Mutect2 filtered but the others outvoted, and `INFO/CONS_SOURCE` names the caller whose record is used
 for a call Mutect2 never made. Without Mutect2, and for a single caller other than Mutect2, the VCF has its own layout
 (normal, tumor; `GT:AD:AF:DP`); a single caller's file is `<S>_single_<caller>.vcf.gz`.
@@ -1872,14 +1872,15 @@ echo "pipeline fusions: $total   matching a listed fusion: $matched   not in the
 ### 14. Figures and tables
 Needs Python 3 with pandas, numpy and matplotlib, and `papio_style.py` next to the plotting scripts. Each script writes
 one file: a PDF, or a PNG when the name given to -o ends in .png. Figure 3 uses steps 11.5–11.6 (including the
-`vcfeval_final_pass_main` folder), Figure 5 the `*_fusions_annotated.tsv` of the RNA run, and Figure S1 the table from step 11.7.
+`vcfeval_final_pass_main` folder) and the union scores of step 11.7, Figure 5 the `*_fusions_annotated.tsv` of the RNA run, and Figure S1 the table from step 11.7.
 
 ```bash
 mkdir -p $DATA/figures && cd $DATA/figures
 
 # Figures: PDF by default; end the -o name in .png for a PNG (e.g. -o Figure2.png)
 python3 $PIPE/make_figures.py   qc  --results $OUT_S --tumor valid1_T --normal valid1_N -o Figure2   # QC
-python3 $PIPE/benchmark_plots.py somatic --somatic $OUT_S/benchmark/somatic_metrics.tsv -o Figure3  # somatic accuracy
+python3 $PIPE/benchmark_plots.py somatic --somatic $OUT_S/benchmark/somatic_metrics.tsv \
+  --union $OUT_U/benchmark/somatic_metrics.tsv -o Figure3                                          # somatic accuracy (union: step 11.7)
 python3 $PIPE/make_figures.py   cnv --results $OUT_S --tumor valid1_T -o Figure4                    # copy number
 python3 $PIPE/benchmark_plots.py combined --germline $OUT_G/benchmark/germline_metrics.tsv \
                                           --fusion   $OUT_R/benchmark/fusion_truth_result.tsv -o Figure5   # germline, fusions
@@ -1896,7 +1897,7 @@ Table 2 is `$OUT_S/benchmark/somatic_metrics.tsv` (steps 11.5-11.6).
 
 ## Code availability and citation
 
-Code: https://github.com/chauhan2987/PAPIO (release v1.0.0). Containers: `oras://ghcr.io/chauhan2987/papio_containers`
+Code: https://github.com/chauhan2987/PAPIO (release v1.1.0). Containers: `oras://ghcr.io/chauhan2987/papio_containers`
 (tags listed in "Containers"). The test bundle is archived on Zenodo (DOI: 10.5281/zenodo.XXXXXXXX); the expected outputs of the test run are in nextflow/tests/expected/.
 
 If you use PAPIO, please cite the protocol and the tools listed in the Containers table.
