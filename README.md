@@ -185,11 +185,11 @@ The pipeline looks for these files in `containers/` (`container_dir`). The names
 | `container_annotsv` | `annotsv.sif` | AnnotSV 3.5.3 |
 | `container_vcf2maf` | `vcf2maf.sif` | vcf2maf 1.6.22 |
 | `container_signatures` | `sigprofiler.sif` | SigProfilerAssignment 1.1.3 |
-| `container_optitype` | `optitype_samtools.sif` | Optitype 1.5.0, samtools 1.23.1 |
+| `container_optitype` | `optitype_samtools.sif` | OptiType 1.5.0, samtools 1.23.1 |
 | `container_star` | `star_samtools.sif` | STAR 2.7.11b, samtools 1.23.1|
 | `container_salmon` | `salmon.sif` | Salmon 1.10.3|
 | `container_arriba` | `arriba.sif` | Arriba 2.5.1 |
-| `container_trust4` | `trust4.sif` | Trust4 1.1.10 |
+| `container_trust4` | `trust4.sif` | TRUST4 1.1.10 |
 | `container_telescope` | `telescope.sif` | Telescope 1.0.4.1 |
 | `container_starfusion` | `starfusion_fusioninspector_ctat.sif` | STAR-Fusion 1.15.1, FusionInspector 2.10.0, CTAT (GRCh38 GENCODE v44, Oct 2023 plug-n-play)|
 | `container_fusioncatcher` | `fusioncatcher.sif` | FusionCatcher 1.33 |

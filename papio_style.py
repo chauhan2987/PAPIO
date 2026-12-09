@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Author : Pankaj Chauhan
-# Purpose: One style for every PAPIO figure (make_figures.py, benchmark_plots.py, make_figS_consensus.py;
-#          make_fig1.py copies the same colours): palette, fonts, sizes, panel letters and saving.
+# Purpose: One style for every PAPIO figure (make_figures.py, benchmark_plots.py, make_figS_consensus.py):
+#          palette, fonts, sizes, panel letters and saving.
 #          Imported by the plotting scripts; keep it in the same folder as them.
 
 import matplotlib
