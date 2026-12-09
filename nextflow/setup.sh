@@ -63,8 +63,8 @@ NF_CONFIG="${PIPELINE_DIR}/nextflow.config"
 ## container registry: an image is pulled as ${REGISTRY}:<image name without .sif>
 REGISTRY=oras://ghcr.io/chauhan2987/papio_containers
 ## test bundle on Zenodo (filled in after uploading the output of scripts/make_test_bundle.sh)
-TEST_BUNDLE_URL=https://zenodo.org/records/XXXXXXX/files/papio_test_bundle_v${PAPIO_VERSION}.tar.gz
-TEST_BUNDLE_MD5=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+TEST_BUNDLE_URL=https://zenodo.org/records/24997797/files/papio_test_bundle_v${PAPIO_VERSION}.tar.gz
+TEST_BUNDLE_MD5=9930b53ec22154d6f7d01f776cafaaec
 ## images the test run never uses (FusionCatcher off, HaplotypeCaller not DeepVariant, no signatures)
 TEST_SKIP_IMAGES="fusioncatcher.sif deepvar_freebayes.sif sigprofiler.sif"
 
