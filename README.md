@@ -82,7 +82,7 @@ genomics_pipeline/
 |   |-- docs/                 # RESOURCES.md (resources and compute), DEMO.md (test run and full benchmark)
 |   |-- tests/expected/       # expected outputs of the test run
 |   |                         # optional PoN builder: main_pon.nf + components_pon.nf + pon.config (Appendix A, step 4.5)
-|-- papio_style.py            # shared colours, fonts and figure size for all plotting scripts
+|-- papio_style.py            # shared colors, fonts and figure size for all plotting scripts
 |-- make_figures.py           # Figures 2 and 4 (Appendix B, step 14)
 |-- benchmark_plots.py        # Figures 3 and 5 (Appendix B, step 14)
 |-- trace_table.py            # Table 1, resource use (Appendix B, step 14)
@@ -1568,7 +1568,7 @@ curl -fsSL --retry 2 https://media.githubusercontent.com/media/mlbendall/telesco
 | RNA fusion | HCC1395 bulk RNA-seq SRR9134735 (SRA SRP199641) | Fusion genes of the RNA-supported SVs of Talsania et al., 2022 (Additional file 9; 24 entries, 23 distinct events) | `fusion_truth_match.py` (gene pairs in either orientation, HGNC renaming, intergenic gene lists) |
 
 Helper scripts. Figures: `make_figures.py` (Figures 2 and 4), `benchmark_plots.py` (Figures 3 and 5) and
-`make_figS_consensus.py` (Figure S1), all styled by `papio_style.py` (colours, fonts, figure size).
+`make_figS_consensus.py` (Figure S1), all styled by `papio_style.py` (colors, fonts, figure size).
 Tables and inputs: `trace_table.py` (Table 1), `fusion_truth_match.py` (step 13) and `consensus_sets.sh` (step 11.7).
 Table 2 is `somatic_metrics.tsv` (steps 11.5–11.6). Commands for all figures and tables are in step 14.
 
