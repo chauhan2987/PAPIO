@@ -87,7 +87,7 @@ genomics_pipeline/
 |-- benchmark_plots.py        # Figures 3 and 5 (Appendix B, step 14)
 |-- trace_table.py            # Table 1, resource use (Appendix B, step 14)
 |-- consensus_sets.sh         # per-variant table, consensus modes vs callers (Appendix B, step 11.7)
-|-- make_figS_consensus.py    # Supplementary Figure S1 (Appendix B, step 14)
+|-- make_figS_consensus.py    # Figure S1 (Appendix B, step 14)
 |-- fusion_truth_match.py     # fusion calls vs a published list (Appendix B, step 13)
 |-- make_refflat.py           # refFlat for Picard RNA metrics (Appendix A, section 8.6)
 |-- containers/               # Singularity images (*.sif)
@@ -1568,7 +1568,7 @@ curl -fsSL --retry 2 https://media.githubusercontent.com/media/mlbendall/telesco
 | RNA fusion | HCC1395 bulk RNA-seq SRR9134735 (SRA SRP199641) | Fusion genes of the RNA-supported SVs of Talsania et al., 2022 (Additional file 9; 24 entries, 23 distinct events) | `fusion_truth_match.py` (gene pairs in either orientation, HGNC renaming, intergenic gene lists) |
 
 Helper scripts. Figures: `make_figures.py` (Figures 2 and 4), `benchmark_plots.py` (Figures 3 and 5) and
-`make_figS_consensus.py` (Supplementary Figure S1), all styled by `papio_style.py` (colours, fonts, figure size).
+`make_figS_consensus.py` (Figure S1), all styled by `papio_style.py` (colours, fonts, figure size).
 Tables and inputs: `trace_table.py` (Table 1), `fusion_truth_match.py` (step 13) and `consensus_sets.sh` (step 11.7).
 Table 2 is `somatic_metrics.tsv` (steps 11.5–11.6). Commands for all figures and tables are in step 14.
 
@@ -1764,7 +1764,7 @@ score_somatic varscan_pass  varscan.vcf.gz  -i 'INFO/SS=2'
 column -t somatic_metrics.tsv
 ```
 
-#### 11.7 Consensus modes compared with the callers (Supplementary Figure S1)
+#### 11.7 Consensus modes compared with the callers (Figure S1)
 Run the SEQC2 demo a second time with the same params file, changing only `consensus_backbone: union` and `outdir: ${projectDir}/../runs/somatic_demo_union/Result` (keep work_root, and add -resume, so the callers are not re-run). In the same shell as 11.3 (variables from 9.0, functions from 10.1 and 11.3), score its
 final call set; the truth files are copied from the first benchmark, so 11.1–11.2 are not repeated.
 
@@ -1777,7 +1777,7 @@ score_somatic final_pass $FILT -f PASS
 
 BCF="$BCF" bash $PIPE/consensus_sets.sh $OUT_S/benchmark $OUT_U/benchmark consensus_sets.tsv
 ```
-This writes `consensus_sets.tsv.gz`, used for Supplementary Figure S1 in step 14.
+This writes `consensus_sets.tsv.gz`, used for Figure S1 in step 14.
 
 
 ### 12. Germline benchmark: GIAB HG002
