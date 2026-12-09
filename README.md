@@ -1897,7 +1897,7 @@ Table 2 is `$OUT_S/benchmark/somatic_metrics.tsv` (steps 11.5-11.6).
 ## Code availability and citation
 
 Code: https://github.com/chauhan2987/PAPIO (release v1.0.0). Containers: `oras://ghcr.io/chauhan2987/papio_containers`
-(tags listed in "Containers"). The test bundle and expected outputs are archived on Zenodo (DOI: [to be added]).
+(tags listed in "Containers"). The test bundle is archived on Zenodo (DOI: 10.5281/zenodo.XXXXXXXX); the expected outputs of the test run are in nextflow/tests/expected/.
 
 If you use PAPIO, please cite the protocol and the tools listed in the Containers table.
 

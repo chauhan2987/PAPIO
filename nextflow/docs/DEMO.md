@@ -83,9 +83,11 @@ nextflow run nextflow/main.nf -params-file ~/papio_full/params/params_rna_fusion
 #    the capture targets holding a truth variant + 100 microsatellite targets (demo windows) and
 #    caps the RNA at 100,000 non-chimeric pairs (all chimeric pairs kept)
 bash nextflow/scripts/make_demo_subset.sh <somatic run dir> <RNA run dir> <FASTQ dir> ~/papio_build/demo_subset
-# 3. test bundle: cuts resources, VEP cache and MSI list to the demo windows, builds targets +
-#    scatter + mini CTAT library; ships no index (setup.sh --test builds them); fails if any
-#    file is > 95 MB or the tarball > 200 MB (GitHub / Zenodo friendly)
+# 3. test bundle: cuts resources, VEP cache and MSI list to the demo windows; targets are the
+#    Ensembl exons at the demo targets (the capture kit's coordinates are not shipped) + scatter;
+#    mini CTAT library built offline (repeat masking and Pfam domains taken from the full CTAT
+#    library); ships no index (setup.sh --test builds them); fails if any file contains a local
+#    path or the user name, if any file is > 95 MB or if the tarball is > 200 MB
 bash nextflow/scripts/make_test_bundle.sh ~/papio_build/demo_subset ~/papio_build/test_bundle
 # 4. try it first:  bash nextflow/setup.sh --test ~/papio_test --bundle <papio_test_bundle_*.tar.gz>
 #    then upload the tarball to Zenodo; set TEST_BUNDLE_URL and TEST_BUNDLE_MD5 in setup.sh
