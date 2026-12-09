@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 benchmark_plots.py - benchmark figures for the PAPIO protocol, drawn from the tables
-the README 9.4 benchmark already writes. No VCF parsing: every number in a figure is a
+the README benchmark steps (Appendix B, steps 11-12) already write. No VCF parsing: every number in a figure is a
 number in these tables, so text, tables and figures cannot disagree.
 
   somatic   somatic_metrics.tsv                             -> Figure3 (somatic accuracy, SEQC2)
@@ -322,7 +322,7 @@ def fusion_detail_panel(ax, found, missed):
     counts = found.Verdict.value_counts()
     order = [v for v in names if v in counts] + sorted(set(counts.index) - set(names))
     seg = [(names.get(v, v), int(counts[v])) for v in order]
-    groups = []                                            # (row label, [(segment label, n)], colours)
+    groups = []                                            # (row label, [(segment label, n)], colors)
     groups.append(("Recovered:\ncaller support", seg, LIGHT[:len(seg)]))
     reasons = ["Two coding genes", "Non-coding partner", "Intergenic breakpoint", "Within one gene"]
     groups.append(("Missed:\nreference event", [(r, int((missed.reason == r).sum())) for r in reasons

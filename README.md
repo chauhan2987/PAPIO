@@ -1570,7 +1570,7 @@ curl -fsSL --retry 2 https://media.githubusercontent.com/media/mlbendall/telesco
 Helper scripts. Figures: `make_figures.py` (Figures 2 and 4), `benchmark_plots.py` (Figures 3 and 5) and
 `make_figS_consensus.py` (Figure S1), all styled by `papio_style.py` (colors, fonts, figure size).
 Tables and inputs: `trace_table.py` (Table 1), `fusion_truth_match.py` (step 13) and `consensus_sets.sh` (step 11.7).
-Table 2 is `somatic_metrics.tsv` (steps 11.5–11.6). Commands for all figures and tables are in step 14.
+Table 2 is `somatic_metrics.tsv` (steps 11.5–11.6) with the union scores of step 11.7, and Table 3 is `germline_metrics.tsv` (step 12). Commands for all figures and tables are in step 14.
 
 ---
 
